@@ -1,3 +1,6 @@
 .DS_Store
 backup/
 *.pdf
+
+tools/astra_runs/
+__pycache__/
