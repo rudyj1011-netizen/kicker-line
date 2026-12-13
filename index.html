@@ -200,7 +200,7 @@ function courseOf(j) {
     const order = (j % 3 + Math.floor(3 * h2(group, 0, 312))) % 3;
     const type = ['slalom', 'pipe', 'distance'][order];
     const big = type === 'distance', pipe = type === 'pipe';
-    const len = big ? 520 : Math.round((pipe ? 210 : 280) + (pipe ? 75 : 105) * h2(j, 0, 313));
+    const len = big ? 760 : Math.round((pipe ? 210 : 280) + (pipe ? 75 : 105) * h2(j, 0, 313));
     const start = sectionStart(j), end = sectionStart(j + 1), Z = zoneOf(j);
     const first = j === 0 ? 620 : Z ? Z.b + 225 : start + 310;
     const last = end - len - 155;
@@ -281,7 +281,7 @@ function pitchBase(z) {
   const regional = grade + districtValue(z, 'grade');
   const pb = lerp(5, clamp(lerp(regional, target, Math.min(1, env * districtValue(z, 'rolls'))), 3.5, 37.5), sstep(0, 108, z)), ze = zoneEnv(z);
   const ce = courseEnv(z), C = ce > 0 ? courseOf(sectionAt(z)) : null;
-  const groomed = C && C.type === 'distance' ? lerp(lerp(28, C.pitch, sstep(C.ramp - 50, C.ramp - 12, z)), 33, sstep(C.ramp + 60, C.ramp + 110, z) * (1 - sstep(C.ramp + 250, C.ramp + 320, z))) : C ? C.pitch : pb;
+  const groomed = C && C.type === 'distance' ? lerp(lerp(28, C.pitch, sstep(C.ramp - 50, C.ramp - 12, z)), 33, sstep(C.ramp + 60, C.ramp + 110, z) * (1 - sstep(C.ramp + 460, C.ramp + 540, z))) : C ? C.pitch : pb;
   const pc = C ? lerp(pb, groomed, ce) : pb;
   return ze > 0 ? lerp(pc, zoneOf(sectionAt(z)).pitch, ze) : pc;
 }
@@ -304,13 +304,15 @@ function makeKicker(z, s, r, pit) {
   const tanT = tanP + Math.tan((big ? 21 : 23 + 4 * s) * D2R);
   const Hk = tanT * Lr / 2, hw = big ? 12 : 5.6 + 2.1 * s;
   const Bk = Hk / Math.tan(55 * D2R);
-  const HL = big ? 22 : 6.5 + 3.5 * s;
+  const steep = big ? 210 : 44 + 24 * s;
+  const landPitch = big ? 33 : pitchBase(z + Lr + 75);
+  const sL = Math.max(0.04, Math.tan((big ? 37 : 32 + 3 * s) * D2R) - Math.tan(landPitch * D2R));
+  const HL = sL * steep;
   const Fk = HL / Math.tan(42 * D2R), Kt = big ? 4 : 2.5 + r;
-  const steep = big ? 100 : 38 + 19 * s, sL = HL / steep;
-  const ease = big ? 22 : 10 + 4 * s, LL = steep + ease;
+  const ease = big ? 36 : 14 + 6 * s, LL = steep + ease;
   const landHW = big ? 19 : hw + 4.5;
   // Integrate the local grade once. Never call terrainH during segment construction.
-  const drop = new Float64Array(big ? 381 : 241);
+  const drop = new Float64Array(big ? 561 : 321);
   for (let i = 1; i < drop.length; i++)
     drop[i] = drop[i - 1] + Math.tan(pitchBase(z + i - 0.5) * D2R);
   const base = u => {
@@ -397,9 +399,9 @@ function buildSegment(k) {
       for (let u = -12; fits && u <= f.len + 12; u += 2) {
         const p = pitchBase(z + u), mid = cx(z + u);
         const width = lerp(f.hw, f.landHW, sstep(f.Lr, f.a, u));
-        const room = W(z + u) - width - 3.5;
+        const room = W(z + u) - width - 2.2;
         left = Math.max(left, mid - room); right = Math.min(right, mid + room);
-        fits = left <= right && p > 7 && p < 28;
+        fits = left <= right && p > 7 && p < 32;
         if (u >= f.uk && u < f.uk + f.HL / f.sL)
           fits = fits && Math.tan(p * D2R) + f.sL >= 0.39;
       }
@@ -3631,10 +3633,11 @@ function frame(now) {
 }
 /* ============================================================== approach speed gauge: as you line up a kicker it shows the
    speed you'll carry to the lip against the speeds that land on that jump's landing (same flight maths that sized its gap). */
-function kickLandU(f, v) {   // fly the real snow: leave the actual lip at v, come down on the actual landing (metres along the jump)
+function kickLandU(f, v, pop = true) {   // fly the real snow: leave the actual lip at v, come down on the actual landing (metres along the jump)
   const u0 = f.Lr - 0.45, z0 = f.z0 + u0, h0 = terrainH(f.x, z0, true), slope = (terrainH(f.x, z0 + 0.15, true) - terrainH(f.x, z0 - 0.15, true)) / 0.3;
   const c = 1 / Math.hypot(1, slope);
   let z = z0, y = h0 + 0.02, vz = v * c, vy = v * slope * c;
+  if (pop) { vz += -slope * c * 5.4; vy += c * 5.4 + 0.6; }   // a pop at the lip: 5.4 m/s off the snow, as stepRide does
   for (let t = 0; t < 6; t += 0.008) {
     const d = 1 - 0.0022 * Math.hypot(vz, vy) * 0.008; vz *= d; vy = vy * d - G * 0.008;
     z += vz * 0.008; y += vy * 0.008;
@@ -3647,13 +3650,13 @@ function kickWindow(f) {   // lip speeds that clear the knuckle and still land o
   const solve = target => { let lo = 3, hi = 45; for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (kickLandU(f, m) < target) lo = m; else hi = m; } return (lo + hi) / 2; };
   const land = f.HL / f.sL;   // length of the steep landing
   const cal = 1.04;   // real touchdowns come ~2.5 m shorter (the ski tips meet the snow first): calibrated against full-physics flights
-  f.win = { min: cal * solve(f.uk + 3 + 0.04 * land), ideal: cal * solve(f.uk + 0.33 * land), max: cal * solve(f.uk + 0.62 * land) };
+  f.win = { min: cal * solve(f.uk + 3 + 0.04 * land), ideal: cal * solve(f.uk + 0.33 * land), max: cal * solve(f.uk + 0.95 * land) };
   return f.win;
 }
 function kickerAhead(x, z) {
   let best = null;
   for (let k = Math.floor(z / SEG) - 1; k <= Math.floor(z / SEG) + 1; k++) for (const f of segment(k).F) {
-    if (f.type !== 'kick') continue;
+    if (f.type !== 'kick' || f.distance) continue;   // Big Air: no speed limit, just send it
     const lip = f.z0 + f.Lr;
     if (lip > z - 0.5 && lip < z + 110 && Math.abs(x - f.x) < f.hw + 9 && (!best || f.z0 < best.z0)) best = f;
   }
@@ -3683,7 +3686,7 @@ function updateSpeedGauge() {
   const s3 = el.querySelector('.s3'), mk = el.querySelector('.mk');
   if (v < w.min) { s3.textContent = 'too slow · ↓ crouch for speed'; s3.style.color = '#ffd27a'; mk.style.borderTopColor = '#ffd27a'; }
   else if (v > w.max) { s3.textContent = 'too fast · carve to scrub speed'; s3.style.color = '#ff8f7a'; mk.style.borderTopColor = '#ff8f7a'; }
-  else { s3.textContent = Math.abs(v - w.ideal) < 0.12 * (w.max - w.min) ? 'perfect' : 'on speed'; s3.style.color = '#8ff0b0'; mk.style.borderTopColor = '#8ff0b0'; }
+  else { s3.textContent = (Math.abs(v - w.ideal) < 0.12 * (w.max - w.min) ? 'perfect' : 'on speed') + ' · pop at the lip'; s3.style.color = '#8ff0b0'; mk.style.borderTopColor = '#8ff0b0'; }
   if (!SPD.shown) { el.style.opacity = 1; SPD.shown = true; }
 }
 function updateWorld(dt) {
@@ -3696,8 +3699,61 @@ function updateWorld(dt) {
   updateSpeedGauge();
   sfx.update();
 }
+/* ============================================================== multiplayer (test server): when the page is served by
+   mp/server.mjs, riders share positions over /ws and see each other as ghost riders (no collisions). Same SEED = same map. */
+const MP = { ws: null, id: 0, others: new Map(), sendT: 0, live: false };
+const MP_COLS = ['#2f7bff', '#25b866', '#b34dff', '#ffb21f', '#ff4d8d'];
+function mpAvatar(id) {
+  const g = new THREE.Group(), col = MP_COLS[id % MP_COLS.length];
+  const jacket = std(col, 0.7), dark = std('#20242c', 0.8), skin = std('#f0c9a8', 0.8), ski = std('#e8edf2', 0.4);
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.8, 0.24), dark); legs.position.y = 0.45;
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.5, 4, 8), jacket); body.position.y = 1.15;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), skin); head.position.y = 1.62;
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.165, 12, 8, 0, TAU, 0, Math.PI / 2), jacket); helmet.position.y = 1.64;
+  g.add(legs, body, head, helmet);
+  for (const sx of [-0.13, 0.13]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 1.7), ski); s.position.set(sx, 0.02, 0.05); g.add(s); }
+  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;   // name tag
+  const cg = c.getContext('2d'); cg.fillStyle = col; cg.font = '900 italic 40px system-ui'; cg.textAlign = 'center'; cg.fillText('Rider ' + id, 128, 46);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
+  tag.scale.set(1.6, 0.4, 1); tag.position.y = 2.15; g.add(tag);
+  scene.add(g);
+  return g;
+}
+async function mpConnect() {
+  try { const r = await fetch('mp.json', { cache: 'no-store' }); if (!r.ok) return; } catch (e) { return; }   // not on the test server: single player
+  const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+  MP.ws = ws;
+  ws.onopen = () => { MP.live = true; };
+  ws.onclose = () => { MP.live = false; for (const o of MP.others.values()) scene.remove(o.g); MP.others.clear(); setTimeout(mpConnect, 3000); };
+  ws.onmessage = e => {
+    let m; try { m = JSON.parse(e.data); } catch (err) { return; }
+    if (m.t === 'hello') { MP.id = m.id; return; }
+    if (m.t === 'bye') { const o = MP.others.get(m.id); if (o) { scene.remove(o.g); MP.others.delete(m.id); } return; }
+    if (m.t !== 's') return;
+    let o = MP.others.get(m.id);
+    if (!o) { o = { g: mpAvatar(m.id), p: new THREE.Vector3(...m.p), q: new THREE.Quaternion(...m.q), seen: 0 }; o.g.position.copy(o.p); MP.others.set(m.id, o); }
+    o.p.set(...m.p); o.q.set(...m.q); o.seen = performance.now(); o.g.visible = m.v !== 0;
+  };
+}
+function mpTick(dt) {
+  if (!MP.live) return;
+  const now = performance.now();
+  for (const [id, o] of MP.others) {
+    if (now - o.seen > 10000) { scene.remove(o.g); MP.others.delete(id); continue; }
+    const k = Math.min(1, dt * 12);
+    if (o.g.position.distanceToSquared(o.p) > 400) o.g.position.copy(o.p); else o.g.position.lerp(o.p, k);   // respawns snap
+    o.g.quaternion.slerp(o.q, k);
+  }
+  if ((MP.sendT -= dt) > 0 || MP.ws.readyState !== 1) return;
+  MP.sendT = 1 / 15;
+  const r = skier.root, rp = r.position, rq = r.quaternion, f = x => Math.round(x * 100) / 100;
+  MP.ws.send(JSON.stringify({ t: 's', p: [f(rp.x), f(rp.y), f(rp.z)], q: [f(rq.x), f(rq.y), f(rq.z), f(rq.w)], v: ui === 'play' ? 1 : 0 }));
+}
+mpConnect();
 function renderFrame(alpha, dt) {
   placeSkier(alpha);
+  mpTick(dt);
   updateCamera(dt);
   sky.position.copy(camera.position);
   for (const r of ranges) {   // at the horizon, and fading into fog and snow when the weather closes in
