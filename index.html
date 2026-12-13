@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <title>Kicker Line — Endless</title>
 <style>
   :root{--accent:#ffd23f;--ice:#9fd3ff;--ink:#0b1b30;}
@@ -57,9 +58,36 @@
     #title{align-items:flex-end;padding:20px;background:linear-gradient(0deg,rgba(6,16,32,.8) 0%,rgba(6,16,32,.4) 50%,rgba(6,16,32,0) 75%);}
     .ctl{display:none;} .sub{font-size:14px;}
   }
+  /* touch controls (phones / tablets only) */
+  #touch{position:fixed;inset:0;pointer-events:none;display:none;z-index:5;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
+  body.touch #touch.on{display:block;}
+  body.touch .go small{display:none;}
+  body.touch #hint{display:none !important;}
+  #touch .tb{position:absolute;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;border-radius:50%;
+    background:rgba(10,22,40,.28);border:2px solid rgba(255,255,255,.55);color:#fff;font:900 15px system-ui;letter-spacing:.5px;box-sizing:border-box;
+    backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);text-shadow:0 1px 3px rgba(0,0,0,.5);}
+  #touch .tb.dn{background:rgba(255,200,60,.55);border-color:#ffd54a;transform:scale(.94);}
+  #touch .lr{bottom:calc(22px + env(safe-area-inset-bottom));width:84px;height:84px;font-size:30px;}
+  #tL{left:calc(18px + env(safe-area-inset-left));} #tR{left:calc(116px + env(safe-area-inset-left));}
+  #tPop{right:calc(22px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:96px;height:96px;font-size:18px;}
+  #tDn{right:calc(130px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));width:66px;height:66px;font-size:22px;}
+  #tGrab{right:calc(124px + env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom));width:62px;height:62px;font-size:12px;}
+  #tFF{right:calc(70px + env(safe-area-inset-right));bottom:calc(136px + env(safe-area-inset-bottom));width:58px;height:58px;font-size:22px;}
+  #tFB{right:calc(8px + env(safe-area-inset-right));bottom:calc(136px + env(safe-area-inset-bottom));width:58px;height:58px;font-size:22px;}
+  #tFF,#tFB{flex-direction:column;line-height:1;} #touch small{font:800 9px system-ui;letter-spacing:.5px;margin-top:2px;}
+  #tPause{left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:44px;height:44px;font-size:16px;}
+  #rot{display:none;}
+  @media (orientation:portrait){ body.touch #rot{display:block;margin-top:14px;font:700 13px system-ui;color:rgba(255,255,255,.8);} }
 </style>
 </head>
 <body>
+<div id="touch">
+  <div class="tb lr" id="tL" data-k="left">◀</div><div class="tb lr" id="tR" data-k="right">▶</div>
+  <div class="tb" id="tPop" data-k="pop">POP</div><div class="tb" id="tDn" data-k="down">▼</div>
+  <div class="tb" id="tGrab" data-k="gMute">GRAB</div>
+  <div class="tb" id="tFF" data-k="flipF">↻<small>FRONT</small></div><div class="tb" id="tFB" data-k="flipB">↺<small>BACK</small></div>
+  <div class="tb" id="tPause" data-k="pause">❚❚</div>
+</div>
 <div id="title" class="screen">
   <div class="ttl">
     <div class="kick">Endless mountain · 3D</div>
@@ -67,6 +95,7 @@
     <p class="sub">One mountain that never ends. Carve it, send every kicker, flip off anything and grab those skis.</p>
     <button class="go" id="go">Drop in <small>Enter</small></button>
     <div class="ctl" id="ctlTitle"></div>
+    <div id="rot">↻ Turn your phone sideways for the best view</div>
   </div>
 </div>
 <div id="pause" class="screen dim hidden">
@@ -824,7 +853,9 @@ try {
 } catch (e) {
   const el = document.getElementById('err'); el.textContent = 'This game needs WebGL, which this browser could not start.'; el.classList.remove('hidden'); throw e;
 }
-const QUAL = { px: Math.min(devicePixelRatio || 1, 1.75), target: Math.min(devicePixelRatio || 1, 1.75), mode: 'auto', viewX: 6, viewZ: 10 };
+const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1 && !matchMedia('(pointer: fine)').matches;
+const PXMAX = TOUCH ? 1.3 : 1.75;   // phones: fewer pixels, steadier frame rate
+const QUAL = { px: Math.min(devicePixelRatio || 1, PXMAX), target: Math.min(devicePixelRatio || 1, PXMAX), mode: 'auto', viewX: 6, viewZ: 10 };
 renderer.setPixelRatio(QUAL.px);
 renderer.setSize(innerWidth, innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -2099,7 +2130,7 @@ function makeSkier() {
   body.shell = finishSkierSurface(hard, skiShell, rig, root);
   return { root, body };
 }
-const skier = makeSkier();
+let skier = makeSkier();   // swapped briefly to pose other riders (multiplayer)
 scene.add(skier.root);
 // loose skis for wipeouts
 const looseSkis = [0, 1].map(() => { const m = new THREE.Mesh(SKI_GEO, SKI_MATS); m.castShadow = true; m.visible = false; scene.add(m); return { m, p: new V3(), v: new V3(), q: new THREE.Quaternion(), w: new V3() }; });
@@ -2116,7 +2147,7 @@ const GRABS = {
 // callbacks are constructed on the animation path.
 const _sq = new THREE.Quaternion();  // also used by the existing airQuat()
 const _skZ = new V3(0, 0, 1);
-const POSE = {
+const makePose = () => ({
   hip: new V3(), chest: new V3(), head: new V3(),
   feet: [new V3(), new V3()], sockets: [new V3(), new V3()],
   shoulders: [new V3(), new V3()], hands: [new V3(), new V3()],
@@ -2134,7 +2165,8 @@ const POSE = {
   ikD: new V3(), ikP: new V3(), ikX: new V3(), ikZ: new V3(),
   ikU: new V3(), ikV: new V3(), joint: new V3(),
   ikM: new THREE.Matrix4(), ikQ0: new THREE.Quaternion(), ikQ1: new THREE.Quaternion()
-};
+});
+let POSE = makePose();
 
 const skiSat = Math.tanh;
 const skiFollow = (from, to, rate, dt) => from + (to - from) * (1 - Math.exp(-rate * dt));
@@ -3505,13 +3537,19 @@ function setUI(s) {
   $('title').classList.toggle('hidden', s !== 'title');
   $('pause').classList.toggle('hidden', s !== 'pause');
   $('hint').classList.toggle('hidden', s !== 'play');
-  AUTO.on = s === 'title';
+  $('touch').classList.toggle('on', s === 'play');
+  if (s !== 'play') for (const k in IN) if (typeof IN[k] === 'number') IN[k] = 0;
+  AUTO.on = s === 'title' || MP_BOT;   // ?bot=1: a practice rider that rides itself
   CAM.mode = s === 'title' ? 'orbit' : 'chase';
 }
 function startRun() {
   audioInit(); if (sfx.ctx && sfx.ctx.state === 'suspended') sfx.ctx.resume();
   spawnAt(-34, 0); CAM.snap = true; setUI('play');
-  toast('Drop in', '← → carve · ↓ crouch · Space pop');
+  if (TOUCH) {   // phones: go full screen and sideways where the browser allows it
+    const d = document.documentElement;
+    if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
+    toast('Drop in', '◀ ▶ carve · ▼ crouch · POP at the lip');
+  } else toast('Drop in', '← → carve · ↓ crouch · Space pop');
 }
 function titleDemo() { spawnAt(160 + Math.random() * 400, 16); CAM.snap = true; setUI('title'); }
 $('go').onclick = startRun;
@@ -3541,6 +3579,24 @@ addEventListener('keydown', e => {
   const m = KEYMAP[k]; if (!m) return;
   e.preventDefault(); IN[m] = 1;   // (↓ tucks on the snow and back-flips in the air)
 });
+// Touch controls: hold ◀ ▶ to carve/spin, ▼ crouch (back-flip tuck in the air), POP at the lip, ⟳ ⟲ flips, GRAB in the air.
+if (TOUCH) {
+  document.body.classList.add('touch');
+  for (const b of document.querySelectorAll('#touch .tb')) {
+    const k = b.dataset.k, ids = new Set();
+    const up = e => { ids.delete(e.pointerId); if (ids.size) return; b.classList.remove('dn'); if (k in IN && k !== 'pop') IN[k] = 0; };
+    b.addEventListener('pointerdown', e => {
+      e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {} ids.add(e.pointerId); b.classList.add('dn');
+      if (k === 'pause') { setUI(ui === 'pause' ? 'play' : 'pause'); return; }
+      if (ui !== 'play') return;
+      if (k === 'pop') IN.pop = true; else IN[k] = 1;
+      navigator.vibrate?.(8);
+    });
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
+  }
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  document.addEventListener('gesturestart', e => e.preventDefault());
+}
 addEventListener('keyup', e => {
   const m = KEYMAP[e.key.toLowerCase()]; if (!m) return;
   IN[m] = 0;
@@ -3701,56 +3757,66 @@ function updateWorld(dt) {
 }
 /* ============================================================== multiplayer (test server): when the page is served by
    mp/server.mjs, riders share positions over /ws and see each other as ghost riders (no collisions). Same SEED = same map. */
+const MP_BOT = QS.has('bot');
 const MP = { ws: null, id: 0, others: new Map(), sendT: 0, live: false };
 const MP_COLS = ['#2f7bff', '#25b866', '#b34dff', '#ffb21f', '#ff4d8d'];
-function mpAvatar(id) {
-  const g = new THREE.Group(), col = MP_COLS[id % MP_COLS.length];
-  const jacket = std(col, 0.7), dark = std('#20242c', 0.8), skin = std('#f0c9a8', 0.8), ski = std('#e8edf2', 0.4);
-  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.8, 0.24), dark); legs.position.y = 0.45;
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.5, 4, 8), jacket); body.position.y = 1.15;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), skin); head.position.y = 1.62;
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.165, 12, 8, 0, TAU, 0, Math.PI / 2), jacket); helmet.position.y = 1.64;
-  g.add(legs, body, head, helmet);
-  for (const sx of [-0.13, 0.13]) { const s = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 1.7), ski); s.position.set(sx, 0.02, 0.05); g.add(s); }
-  g.traverse(m => { if (m.isMesh) m.castShadow = true; });
+function mpAvatar(id) {   // another rider: the same skinned skier as yours, posed by the same code from the inputs they send
+  const col = MP_COLS[id % MP_COLS.length], sk = makeSkier();
+  sk.root.traverse(m => { if (m.isMesh) m.castShadow = true; });
+  scene.add(sk.root);
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;   // name tag
   const cg = c.getContext('2d'); cg.fillStyle = col; cg.font = '900 italic 40px system-ui'; cg.textAlign = 'center'; cg.fillText('Rider ' + id, 128, 46);
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, transparent: true }));
-  tag.scale.set(1.6, 0.4, 1); tag.position.y = 2.15; g.add(tag);
-  scene.add(g);
-  return g;
+  tag.scale.set(1.6, 0.4, 1); scene.add(tag);
+  return { sk, tag, pose: makePose(), A: { ...skierInput, grab: null } };
 }
+function mpPack(A) {   // the pose inputs, compact
+  const o = {};
+  for (const k in A) { const v = A[k]; o[k] = k === 'grab' ? (v ? Object.keys(GRABS).find(n => GRABS[n] === v) || 0 : 0) : typeof v === 'boolean' ? +v : Math.round(v * 100) / 100; }
+  return o;
+}
+function mpUnpack(dst, o) {
+  for (const k in o) { if (!(k in dst)) continue; const v = o[k]; dst[k] = k === 'grab' ? (v ? GRABS[v] || null : null) : typeof skierInput[k] === 'boolean' ? !!v : v; }
+}
+function mpDrop(o) { scene.remove(o.sk.root); scene.remove(o.tag); }
 async function mpConnect() {
   try { const r = await fetch('mp.json', { cache: 'no-store' }); if (!r.ok) return; } catch (e) { return; }   // not on the test server: single player
   const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
   MP.ws = ws;
   ws.onopen = () => { MP.live = true; };
-  ws.onclose = () => { MP.live = false; for (const o of MP.others.values()) scene.remove(o.g); MP.others.clear(); setTimeout(mpConnect, 3000); };
+  ws.onclose = () => { MP.live = false; for (const o of MP.others.values()) mpDrop(o); MP.others.clear(); setTimeout(mpConnect, 3000); };
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch (err) { return; }
     if (m.t === 'hello') { MP.id = m.id; return; }
-    if (m.t === 'bye') { const o = MP.others.get(m.id); if (o) { scene.remove(o.g); MP.others.delete(m.id); } return; }
+    if (m.t === 'bye') { const o = MP.others.get(m.id); if (o) { mpDrop(o); MP.others.delete(m.id); } return; }
     if (m.t !== 's') return;
     let o = MP.others.get(m.id);
-    if (!o) { o = { g: mpAvatar(m.id), p: new THREE.Vector3(...m.p), q: new THREE.Quaternion(...m.q), seen: 0 }; o.g.position.copy(o.p); MP.others.set(m.id, o); }
-    o.p.set(...m.p); o.q.set(...m.q); o.seen = performance.now(); o.g.visible = m.v !== 0;
+    if (!o) { o = { ...mpAvatar(m.id), p: new THREE.Vector3(...m.p), q: new THREE.Quaternion(...m.q), seen: 0 }; o.sk.root.position.copy(o.p); o.sk.root.quaternion.copy(o.q); MP.others.set(m.id, o); }
+    o.p.set(...m.p); o.q.set(...m.q); o.seen = performance.now(); o.sk.root.visible = o.tag.visible = m.v !== 0;
+    if (m.a) mpUnpack(o.A, m.a);
   };
 }
 function mpTick(dt) {
   if (!MP.live) return;
   const now = performance.now();
   for (const [id, o] of MP.others) {
-    if (now - o.seen > 10000) { scene.remove(o.g); MP.others.delete(id); continue; }
-    const k = Math.min(1, dt * 12);
-    if (o.g.position.distanceToSquared(o.p) > 400) o.g.position.copy(o.p); else o.g.position.lerp(o.p, k);   // respawns snap
-    o.g.quaternion.slerp(o.q, k);
+    if (now - o.seen > 10000) { mpDrop(o); MP.others.delete(id); continue; }
+    const k = Math.min(1, dt * 12), r = o.sk.root;
+    if (r.position.distanceToSquared(o.p) > 400) r.position.copy(o.p); else r.position.lerp(o.p, k);   // respawns snap
+    r.quaternion.slerp(o.q, k);
+    o.tag.position.copy(r.position); o.tag.position.y += 2.3;
+    if (!r.visible || r.position.distanceToSquared(camera.position) > 220 * 220) continue;   // far away: skip the posing work
+    const s0 = skier, p0 = POSE; skier = o.sk; POSE = o.pose;   // pose them with the same code as you
+    try { poseSkier(o.A, clock); } finally { skier = s0; POSE = p0; }
   }
   if ((MP.sendT -= dt) > 0 || MP.ws.readyState !== 1) return;
   MP.sendT = 1 / 15;
   const r = skier.root, rp = r.position, rq = r.quaternion, f = x => Math.round(x * 100) / 100;
-  MP.ws.send(JSON.stringify({ t: 's', p: [f(rp.x), f(rp.y), f(rp.z)], q: [f(rq.x), f(rq.y), f(rq.z), f(rq.w)], v: ui === 'play' ? 1 : 0 }));
+  MP.ws.send(JSON.stringify({ t: 's', p: [f(rp.x), f(rp.y), f(rp.z)], q: [f(rq.x), f(rq.y), f(rq.z), f(rq.w)], v: ui === 'play' ? 1 : 0, a: mpPack(skierInput) }));
 }
 mpConnect();
+if (MP_BOT) setTimeout(() => { setUI('play'); spawnAt(0, 0); }, 800);
+setInterval(() => { if (MP_BOT && R.p.z > 2600) spawnAt(0, 0); }, 1000);   // the bot laps the top 2.6 km so it stays near you
 function renderFrame(alpha, dt) {
   placeSkier(alpha);
   mpTick(dt);
