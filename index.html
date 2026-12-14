@@ -2645,6 +2645,17 @@ function kickGapAt(z) {   // the kicker whose takeoff/gap/landing face spans z (
     if (f.type === 'kick' && z > f.z0 - 2 && z < f.z0 + f.uk + 2) return f;
   return null;
 }
+function respawnBack(z) {   // after a crash: fresh snow ~30 m back up the hill, never inside a jump (before it, so you can retry or go around)
+  let zz = z - 30;
+  for (let n = 0; n < 6; n++) {
+    let hit = null;
+    for (let kk = Math.floor(zz / SEG) - 3; kk <= Math.floor(zz / SEG) + 1 && !hit; kk++) for (const f of segment(kk).F)
+      if (f.type === 'kick' && zz > f.z0 - 30 && zz < f.z0 + f.len) { hit = f; break; }
+    if (!hit) break;
+    zz = hit.z0 - 45;
+  }
+  spawnAt(Math.max(zz, -34), 7);
+}
 const DIST = { z0: -34, shown: -1 };   // distance travelled this run (resets when you start from the top)
 function spawnAt(z, speed) {
   if (z <= 0) DIST.z0 = z;
@@ -2677,7 +2688,7 @@ function stepRider(dt) {
   const gk = R.state !== 'air' ? kickGapAt(R.p.z) : null;   // stuck in a jump's gap (cased it): no downhill progress for 2 s → back on the landing
   if (gk && R.p.z > gk.z0 + gk.Lr + 1) {
     if (R.p.z > (R.gapZ || -1e9) + 1) { R.gapZ = R.p.z; R.stallT = 0; }
-    else if ((R.stallT += dt) > 2) { R.stallT = 0; R.gapZ = -1e9; spawnAt(R.p.z, 6); }
+    else if ((R.stallT += dt) > 2) { R.stallT = 0; R.gapZ = -1e9; respawnBack(R.p.z); }
   } else { R.stallT = 0; R.gapZ = -1e9; }
   R.prevP.copy(R.p);
   if (R.state === 'ride') stepRide(dt);
@@ -3008,7 +3019,7 @@ function land(g) {
   else if (grade === 'Sketchy' && R.airT > 0.35) toast('', 'Sketchy');
 }
 function wipe(reason) {
-  R.state = 'wipe'; R.wipeT = 0;
+  R.state = 'wipe'; R.wipeT = 0; R.wipeZ = R.p.z;
   const s = R.v.length();
   R.angV.set((Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 2).normalize().multiplyScalar(4 + s * 0.25);
   R.v.multiplyScalar(0.75); R.v.y += 2.5;
@@ -3049,7 +3060,7 @@ function stepWipe(dt) {
     const lw = L.w.length(); if (lw > 1e-4) { _q.setFromAxisAngle(_tmp.copy(L.w).multiplyScalar(1 / lw), lw * dt); L.q.premultiply(_q); }
     L.m.position.copy(L.p); L.m.quaternion.copy(L.q);
   }
-  if (R.wipeT > 3.0) spawnAt(p.z - 6, 7);
+  if (R.wipeT > 3.0) respawnBack(R.wipeZ ?? p.z);
 }
 function treeHit(p) {
   const i0 = Math.floor(p.x / TC), j0 = Math.floor(p.z / TC);
