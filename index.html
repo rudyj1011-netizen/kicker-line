@@ -185,24 +185,28 @@ function zoneOf(j) {
   Z = null;
   if (j >= 1 && h2(j, 0, 301) < 0.76) {
     const start = sectionStart(j), span = sectionStart(j + 1) - start;
-    const n = h2(j, 0, 302) < 0.19 ? 1 : 3 + Math.floor(5 * h2(j, 0, 303));
-    const a = start + 150 + 115 * h2(j, 0, 304);
-    const room = Math.min(850, span * 0.48 - (a - start));
-    const len = Math.min(room, n === 1 ? 235 + 205 * h2(j, 0, 305) : n * (87 + 42 * h2(j, 0, 305)));
+    const a = start + 145 + 135 * h2(j, 0, 304);
+    // Leave enough room for even the longest distance course and its margins.
+    const room = Math.min(1040, span * 0.56 - (a - start), span - 1140 - (a - start));
+    const n = h2(j, 0, 302) < 0.16 ? 1 : Math.min(2 + Math.floor(8 * h2(j, 0, 303)), Math.max(2, Math.floor(room / 78)));
+    const len = Math.min(room, n === 1 ? 195 + 285 * h2(j, 0, 305) : n * (82 + 82 * h2(j, 0, 305)));
     const sign = h2(j, 0, 306) < 0.5 ? -1 : 1;
     const legs = [], weights = [];
     let sum = 0;
-    for (let i = 0; i < n; i++) { const w = 0.72 + 0.66 * h2(j, i, 321); weights.push(w); sum += w; }
-    const amp = n === 1 ? 65 + 29 * h2(j, 0, 322) : Math.min(64, len / n * 0.58);
-    let z = a, x = -sign * amp * 0.65;
+    for (let i = 0; i < n; i++) { const w = 0.57 + 0.98 * h2(j, i, 321); weights.push(w); sum += w; }
+    const amp = n === 1 ? 55 + 47 * h2(j, 0, 322) : Math.min(78, len / n * (0.39 + 0.28 * h2(j, 0, 322)));
+    let z = a, x = -sign * amp * 0.58;
     for (let i = 0; i < n; i++) {
       const end = i === n - 1 ? a + len : z + len * weights[i] / sum;
-      const next = sign * (i % 2 ? -1 : 1) * amp * (0.63 + 0.37 * h2(j, i, 323));
-      legs.push({ z, end, x, next, round: 0.15 + 0.12 * h2(j, i, 324) });
+      const target = sign * (i % 2 ? -1 : 1) * amp * (0.48 + 0.52 * h2(j, i, 323));
+      const round = 0.17 + 0.19 * h2(j, i, 324);
+      const reach = (end - z) * (1 - round) * (0.78 + 0.49 * h2(j, i, 325));
+      const next = x + clamp(target - x, -reach, reach);
+      legs.push({ z, end, x, next, round });
       z = end; x = next;
     }
-    Z = { a, b: a + len, legs, pitch: 23 + 8 * h2(j, 0, 307),
-      width: 6.1 + 3.9 * h2(j, 0, 308), density: 0.58 + 0.42 * h2(j, 0, 309) };
+    Z = { a, b: a + len, legs, pitch: 22 + 12 * h2(j, 0, 307),
+      width: 6.3 + 7.2 * h2(j, 0, 308), density: 0.42 + 0.58 * h2(j, 0, 309) };
   }
   zoneCache.set(j, Z);
   return Z;
@@ -246,11 +250,82 @@ function courseOf(j) {
   return C;
 }
 function courseEnv(z) { const C = courseOf(sectionAt(z)); return C ? sstep(C.c - 95, C.c - 12, z) * (1 - sstep(C.c + C.len + 12, C.c + C.len + 95, z)) : 0; }
-const cxRaw = z => zigzag(z) + 29 * Math.sin(z / 224 + valleyPhase)
-  + 15 * Math.sin(z / 107 + 2.1) + 5.5 * Math.sin(z / 52 + 1.3)
-  + 10 * mountainNoise(z / 185 + 0.37, 202);
+function cxRaw(z) {
+  // Independent valley, drainage and technical scales. Quiet stretches
+  // suppress the short bends rather than abruptly changing their frequency.
+  const flow = mountainNoise(z / 310 + 0.27, 203);
+  const bends = 0.12 + 0.88 * sstep(-0.59, 0.36, flow);
+  const detail = sstep(-0.45, 0.68, mountainNoise(z / 165 + 0.71, 204));
+  const valley = 39 * Math.sin(z / 278 + valleyPhase)
+    + 23 * mountainNoise(z / 265 + 0.37, 202);
+  const turns = 20 * Math.sin(z / 103 + 2.1)
+    + 12 * mountainNoise(z / 108 + 0.23, 205)
+    + detail * (6.8 * Math.sin(z / 36 + 1.3) + 4.5 * mountainNoise(z / 56, 206));
+  const opening = (1 - sstep(260, 405, z)) * sstep(-12, 32, z);
+  const ze = zoneEnv(z);
+  return zigzag(z) + valley + (1 - 0.72 * ze) * bends * turns
+    + opening * (9 * Math.sin(z / 41 + 0.4) + 5 * Math.sin(z / 24 - 0.7));
+}
+
+// Plan jump corridors from section geometry alone, never from generated
+// features. Safe to query from cx, W and pitchBase before segment generation.
+const spurCache = new Map();
+function spurPlans(j) {
+  if (spurCache.has(j)) return spurCache.get(j);
+  const plans = [];
+  if (j >= 0) {
+    const start = sectionStart(j), end = sectionStart(j + 1);
+    const Z = zoneOf(j), C = courseOf(j);
+    const add = (z, intro, salt) => {
+      const len = intro ? 105 : 210;
+      plans.push({ z, len, intro, x: cxRaw(z + (intro ? 25 : 56)),
+        width: intro ? 23 : 29 + 9 * h2(j, salt, 343),
+        pitch: intro ? 19 : 16 + 4 * h2(j, salt, 344) });
+    };
+    if (j === 0) add(62, true, 0);
+    // Carve free intervals around the full course/bench transition ranges.
+    let lo = j === 0 ? 390 : start + 15;
+    const free = [];
+    for (const b of [Z && [Z.a - 100, Z.b + 100], C && [C.c - 145, C.c + C.len + 145]]) {
+      if (!b) continue;
+      if (b[0] > lo) free.push([lo, b[0]]);
+      lo = Math.max(lo, b[1]);
+    }
+    if (end - 15 > lo) free.push([lo, end - 15]);
+    let salt = 0;
+    for (const [a, b] of free) {
+      const room = b - a;
+      if (room < 430) continue;
+      const count = 1 + Math.floor((room - 430) / 1230);
+      for (let i = 0; i < count; i++) {
+        const cell = room / count;
+        const z = Math.round(a + i * cell + 110 + (cell - 430) * (0.18 + 0.64 * h2(j, ++salt, 342)));
+        add(z, false, salt);
+      }
+    }
+  }
+  spurCache.set(j, plans);
+  return plans;
+}
+function spurAt(z) {
+  const plans = spurPlans(sectionAt(z));
+  for (let i = 0; i < plans.length; i++) {
+    const P = plans[i];
+    if (z >= P.z - (P.intro ? 48 : 105) && z <= P.z + P.len + (P.intro ? 65 : 105)) return P;
+  }
+  return null;
+}
+function spurEnv(P, z) {
+  return sstep(P.z - (P.intro ? 48 : 105), P.z - 12, z)
+    * (1 - sstep(P.z + P.len, P.z + P.len + (P.intro ? 65 : 105), z));
+}
 // A halfpipe is cut dead straight down the fall line (and lines up with the terrain grid, so its walls render clean).
 function cx(z) {
+  const P = spurAt(z);
+  if (P) {
+    const e = spurEnv(P, z);
+    return e >= 1 ? P.x : lerp(cxRaw(z), P.x, e);
+  }
   const C = courseOf(sectionAt(z));
   if (!C || C.x === undefined) return cxRaw(z);
   const e = sstep(C.c - 140, C.c - 22, z) * (1 - sstep(C.c + C.len + 15, C.c + C.len + 140, z));
@@ -265,8 +340,8 @@ function district(j) {
   let d = districtCache.get(j);
   if (!d) {
     const kind = Math.floor(4 * h2(j, 0, 331));
-    d = { width: [12, -8, 4, -4][kind], grade: [-1, 3, -3, 1][kind],
-      rolls: [0.85, 1.15, 0.55, 1.05][kind] };
+    d = { width: [16, -10, 5, -5][kind], grade: [-2, 4, -4, 2][kind],
+      rolls: [0.92, 1.25, 0.48, 1.12][kind] };
     districtCache.set(j, d);
   }
   return d;
@@ -276,29 +351,33 @@ function districtValue(z, key) {
   return lerp(district(j)[key], district(j + 1)[key], sstep(0.12, 0.88, t - j));
 }
 // W is the HALF width.
-function W(z) {
-  const basin = mountainNoise(z / 194 + 0.28, 211);
-  const throat = mountainNoise(z / 103 + 0.73, 212);
-  const a = sstep(-0.79, 0.79, basin * 0.81 + throat * 0.39);
-  const w = 5.1 + 30.8 * a + 1.8 * mountainNoise(z / 64 + 0.16, 213);
-  let base = lerp(17, clamp(w + districtValue(z, 'width'), 5.4, 48), sstep(0, 105, z));
+function W(z) { return Math.max(8, W0(z)); }   // never narrower than 8 m of rideable snow
+function W0(z) {
+  const basin = mountainNoise(z / 216 + 0.28, 211);
+  const throat = mountainNoise(z / 91 + 0.73, 212);
+  const a = sstep(-0.73, 0.76, basin * 0.86 + throat * 0.47);
+  const w = 5.6 + 36 * a + 2.5 * mountainNoise(z / 57 + 0.16, 213);
+  let base = lerp(17, clamp(w + districtValue(z, 'width'), 4.5, 56), sstep(0, 74, z));
+  const P = spurAt(z);
+  if (P) base = lerp(base, Math.max(base, P.width), spurEnv(P, z));
   const ce = courseEnv(z);
   if (ce > 0) base = lerp(base, Math.max(base, courseOf(sectionAt(z)).w), ce);
   const ze = zoneEnv(z);
   if (ze <= 0) return base;
   const Z = zoneOf(sectionAt(z));
   const sl = (zigzag(z + 0.25) - zigzag(z - 0.25)) * 2;
-  const clearing = (1 - Z.density) * 8 * sstep(-0.3, 0.7, mountainNoise(z / 43, 332));
-  return lerp(base, (Z.width + clearing) * Math.sqrt(1 + sl * sl), ze);
+  const clearing = (1 - Z.density) * 11 * sstep(-0.3, 0.7, mountainNoise(z / 43, 332));
+  const bench = Math.max(4.8, Z.width + clearing + 2.2 * mountainNoise(z / 79, 333));
+  return lerp(base, bench * Math.sqrt(1 + sl * sl), ze);
 }
 
 function pitchBase(z) {
-  if (z <= 0) return 5;
+  if (z <= 0) return 5 * sstep(-24, 0, z);
   // Broad-scale grade, independent shorter rolls, then an irregular headwall
   // or bench. Each transition has its own approach and run-out distance.
-  const grade = 17.2 + 4.7 * mountainNoise(z / 247 + 0.43, 221)
-    + 3.1 * mountainNoise(z / 93 + 0.19, 222)
-    + 1.65 * mountainNoise(z / 37 + 0.61, 223);
+  const grade = 18.3 + 6.1 * mountainNoise(z / 269 + 0.43, 221)
+    + 4.4 * mountainNoise(z / 106 + 0.19, 222)
+    + 2.1 * mountainNoise(z / 43 + 0.61, 223);
   const k = Math.floor(z / 158), u = z - k * 158;
   const a = 13 + 31 * h2(k, 0, 224);
   const rise = 13 + 20 * h2(k, 0, 225);
@@ -307,11 +386,14 @@ function pitchBase(z) {
   const b = a + rise + face;
   const env = sstep(a, a + rise, u) * (1 - sstep(b, b + out, u));
   const r = h2(k, 0, 228);
-  const target = r < 0.37 ? 30 + 7.5 * h2(k, 0, 229)
-    : r < 0.64 ? 3.5 + 5.5 * h2(k, 0, 230)
-    : 12 + 14 * h2(k, 0, 231);
+  const target = r < 0.35 ? 29 + 8 * h2(k, 0, 229)
+    : r < 0.66 ? -2 + 9 * h2(k, 0, 230)
+    : 11 + 16 * h2(k, 0, 231);
   const regional = grade + districtValue(z, 'grade');
-  const pb = lerp(5, clamp(lerp(regional, target, Math.min(1, env * districtValue(z, 'rolls'))), 3.5, 37.5), sstep(0, 108, z)), ze = zoneEnv(z);
+  let pb = lerp(5, clamp(lerp(regional, target, Math.min(1, env * districtValue(z, 'rolls'))), -2, 37), sstep(0, 54, z));
+  const P = spurAt(z);
+  if (P) pb = lerp(pb, P.pitch, spurEnv(P, z));
+  const ze = zoneEnv(z);
   const ce = courseEnv(z), C = ce > 0 ? courseOf(sectionAt(z)) : null;
   const groomed = C && C.type === 'distance' ? lerp(lerp(28, C.pitch, sstep(C.ramp - 50, C.ramp - 12, z)), 37, sstep(C.ramp + 40, C.ramp + 80, z) * (1 - sstep(C.ramp + 400, C.ramp + 480, z))) : C ? C.pitch : pb;
   const pc = C ? lerp(pb, groomed, ce) : pb;
@@ -393,8 +475,8 @@ function buildKicker(z, s, r, pit, sm) {
 const G_ = G;
 function buildSegment(k) {
   const R = rng((Math.imul(k + 7919, 2654435761) ^ SEED) | 0), z0 = k * SEG, z1 = z0 + SEG, F = [], cliffs = [];
-  if (k < 1) return { k, F, cliffs, end: z0 };   // the start area stays clean
-  let z = Math.max(z0 + 10 + R() * 12, segment(k - 1).end + 16);
+  if (k < 0) return { k, F, cliffs, end: z0 };   // clear, flat spawn above the run
+  let z = Math.max(60, z0 + 10 + R() * 12, segment(k - 1).end + 16);
   const place = (len, hw) => {
     const zc = z + len * 0.5;
     const room = Math.max(0, Math.min(8, W(zc) - hw - 4));
@@ -405,6 +487,8 @@ function buildSegment(k) {
       const C = courseOf(j), Z = zoneOf(j);
       if (C && b >= C.c - 105 && a <= C.c + C.len + 95) return true;
       if (Z && b >= Z.a - 90 && a <= Z.b + 90) return true;
+      for (const P of spurPlans(j))
+        if (b >= P.z - 38 && a <= P.z + P.len + 24) return true;
     }
     return false;
   };
@@ -424,7 +508,7 @@ function buildSegment(k) {
 
     // Only build park terrain on reasonably wide, consistent cruiser pitches.
     // Check the whole takeoff/landing corridor, not just the ramp entrance.
-    const due = !F.some(f => f.type === 'kick') && ![1].some(d => k - d >= 1 && segment(k - d).F.some(f => f.type === 'kick' && !f.distance));   // none for ~600 m: look harder
+    const due = !F.some(f => f.type === 'kick') && ![1, 2, 3, 4].some(d => k - d >= 0 && segment(k - d).F.some(f => f.type === 'kick' && !f.distance));
     if ((due || (r >= 0.065 && r < 0.48)) && r >= 0.065 && w > 10 && grade >= 8 && grade <= 28) {
       const s0 = R() < 0.5 ? 0.04 + R() * 0.26 : 0.3 + R() * (w > 21 ? 0.45 : 0.3), rr = R(), pit = R() < 0.25 ? 1.2 + R() * 1.4 : 0;
       let placed = false;
@@ -519,6 +603,38 @@ function buildSegment(k) {
     // Leave some completely uninterrupted snow between feature groups.
     z += 28 + R() * 48;
   }
+
+  // Own each planned jump exactly once. Its straight, broad approach and
+  // constant design grade were established before the flight solver runs.
+  for (let j = sectionAt(z0); j <= sectionAt(z1); j++) {
+    for (const P of spurPlans(j)) {
+      if (P.z < z0 || P.z >= z1) continue;
+      const variation = h2(j, P.z, 345);
+      const depth = P.intro ? 0 : 5.5 + 3.5 * h2(j, P.z, 346);
+      const sizes = P.intro ? [0.24, 0.15, 0.08, 0.04] : [0.94 + 0.18 * variation, 0.88, 0.74];
+      let placed = false;
+      for (const size of sizes) {
+        const f = makeKicker(P.z, size, 0.44 + 0.12 * variation, depth);
+        if (!f.solved || !(f.G > (P.intro ? 2 : 6)) || !(f.len <= P.len)) continue;
+        // Do not modify any longitudinal dimensions or solved flight data.
+        // Extra landing width provides lateral forgiveness on the big gaps.
+        if (!P.intro) f.landHW = Math.max(f.landHW, 12);
+        if (Math.max(f.hw, f.landHW) + 2.5 > P.width) continue;
+        f.x = P.x;
+        f.mountain = !P.intro;
+        F.push(f);
+        placed = true;
+        break;
+      }
+      // A guaranteed small natural launch even if the solver rejects every
+      // opening size for this seed. Keep it inside the protected corridor.
+      if (!placed && P.intro) {
+        F.push({ type: 'lip', z0: P.z, x: P.x, len: 36, hw: 8, H: 2.6,
+          rise: 12, lee: 3, tail: 15, cut: 0.55, skew: 0.8, drift: 0.025 });
+      }
+    }
+  }
+  F.sort((a, b) => a.z0 - b.z0);
   for (let j = sectionAt(z0); j <= sectionAt(z1); j++) {
     const C = courseOf(j);
     if (!C) continue;
@@ -547,7 +663,7 @@ function buildSegment(k) {
       F.push({ type: 'slalom', z0: C.c, len: C.len, gates, zs: C.c + 8, zf: C.c + 26 + (n - 1) * sp + 16 });
     }
   }
-  let end = z0;
+  let end = Math.max(z0, segment(k - 1).end);
   for (const f of F) end = Math.max(end, f.z0 + f.len + (f.type === 'kick' && !f.distance ? 80 : 0));
   // Carry long snow features through arbitrarily many segment boundaries.
   // F itself remains the unique owner for decor, gates, scoring and look-ahead.
@@ -634,7 +750,8 @@ function featureD(x, z, phys) {   // height added by the man-made / natural feat
       continue;
     }
     if (f.type === 'kick') {
-      const v = Math.abs(x - f.x); if (v > f.landHW + 16) continue;
+      const v = Math.abs(x - f.x);
+      if (v > Math.max(f.hw, f.landHW) + (f.mountain ? 31 : 19)) continue;
       let d;
       if (u <= f.Lr) d = f.tanT * u * u / (2 * f.Lr);                       // takeoff ramp
       else if (u <= f.Lr + f.Bk) { const t = (u - f.Lr) / f.Bk; d = f.Hk * (1 - Math.sqrt(t)) * (1 - 0.2 * t); }   // back of the takeoff: drops away at the lip, so you launch
@@ -645,10 +762,26 @@ function featureD(x, z, phys) {   // height added by the man-made / natural feat
         const t = u - f.uk, lin = f.HL - f.sL * t, blend = f.sL * f.ease;
         d = lin >= blend ? lin : lin <= -blend ? 0 : (lin + blend) * (lin + blend) / (4 * blend);
       }
-      // The landing flares well beyond the takeoff, with a C1 run-out.
+      // Preserve the entire solved riding strip exactly. Only the snow
+      // outside it gets asymmetric wind-loaded shoulders and broken edges.
       const hw = lerp(f.hw, f.landHW, sstep(f.Lr, f.a, u));
-      const w = 1 - sstep(hw, hw + Math.min(16, 3 + 1.2 * Math.abs(d)), v);
-      D += d * w;
+      if (v <= hw) {
+        D += d;
+      } else if (d !== 0) {
+        const side = x < f.x ? -1 : 1;
+        const broad = mountainNoise(z / 15.7 + f.z0 * 0.013, side < 0 ? 351 : 352);
+        const fine = mountainNoise(z / 5.8 + f.x * 0.031, side < 0 ? 353 : 354);
+        const broken = vnoise(x * 0.14 + z * 0.033, z * 0.105 - x * 0.042, 355);
+        const spread = f.mountain
+          ? Math.min(30, 14 + 1.1 * Math.abs(d) + 4.5 * broad + 2.1 * fine)
+          : Math.min(18, 5.8 + 1.15 * Math.abs(d) + 2.4 * broad + 1.15 * fine);
+        const t = sstep(0, Math.max(2.3, spread), v - hw);
+        // Both the shoulder relief and its derivative vanish at the core
+        // and outer boundary. Physics and rendering use identical geometry.
+        const relief = 4 * t * (1 - t);
+        const drift = 0.15 * broad + 0.085 * fine + 0.12 * broken;
+        D += d * (1 - t) * (1 + relief * drift);
+      }
     } else if (f.type === 'knoll') {
       const v = (x - f.x) / f.hw;
       if (v <= -1 || v >= 1) continue;
@@ -722,13 +855,21 @@ function terrainH(x, z, phys) {
     const f = z - EZ0, i = Math.floor(f);
     mountainBumps = f > 0 ? lerp(bumpTab[i], bumpTab[i + 1], f - i) : 0;
     mountainGully = 1 - sstep(7, 27, mountainW);
-    mountainStart = sstep(-8, 95, z);
+    mountainStart = sstep(-8, 72, z);
     mountainBank = mountainStart * (
       0.036 * mountainNoise(z / 116 + 0.47, 251)
       + 0.017 * Math.sin(z / 52 + 1.3));
     mountainLeft = 0.5 + 0.5 * mountainNoise(z / 162 + 0.38, 252);
     mountainRight = 0.5 + 0.5 * mountainNoise(z / 177 + 0.71, 253);
     mountainZone = zoneEnv(z);
+    // Quiet the underlying snow on planned flight lines without changing
+    // the kicker profile, elevation table or surrounding mountain flanks.
+    const P = spurAt(z);
+    if (P) {
+      const e = spurEnv(P, z);
+      mountainBumps *= 1 - e;
+      mountainBank *= 1 - e;
+    }
     if (mountainZone > 0) { const sl = cxd(z); mountainBench = mountainZone * Math.tan(pitchDeg(z) * D2R) * sl / (1 + sl * sl); }
     mountainZ = z;
   }
@@ -774,7 +915,9 @@ function terrainH(x, z, phys) {
     // The central line stays quiet enough to carry speed across a bowl.
     const swell = vnoise(x * 0.034 + z * 0.007, z * 0.030 - x * 0.006, 271);
     const buff = vnoise(x * 0.103 + z * 0.039, z * 0.091 - x * 0.028, 272);
-    y += start * ((0.32 + 0.46 * off) * swell + (0.065 + 0.13 * off) * buff);
+    const P = spurAt(z);
+    const quiet = P ? spurEnv(P, z) * (1 - sstep(0, 8, ad)) : 0;
+    y += start * (1 - quiet) * ((0.32 + 0.46 * off) * swell + (0.065 + 0.13 * off) * buff);
 
     // Natural bumps grow in irregular patches on steeper snow. Two rotated,
     // warped noise domains give rounded crowns and unequal trough spacing.
@@ -3006,7 +3149,8 @@ function land(g) {
   if (tilt > 1.0) return wipe(flips || Math.abs(R.phi - fs) > 1 ? (R.phi - fs > 0 ? 'Over-rotated' : 'Under-rotated') : 'Landed on your back');
   if (yd > (n.y < 0.8 ? 1.5 : 1.2)) return wipe('Landed sideways');   // a steep wall is more forgiving about direction
   const Cb = courseOf(sectionAt(R.p.z)), onBig = Cb && Cb.type === 'distance' && R.p.z > Cb.ramp && R.p.z < Cb.ramp + 620;
-  if (vn > (onBig ? 36 : 17)) return wipe('Flat-landed from the sky');   // Big Air: legs of steel - send it and ride away
+  const onGap = !onBig && (() => { for (let kk = Math.floor(R.p.z / SEG) - 3; kk <= Math.floor(R.p.z / SEG); kk++) for (const f of segment(kk).F) if (f.mountain && R.p.z > f.z0 + f.a - 4 && R.p.z < f.z0 + f.len + 60) return true; return false; })();
+  if (vn > (onBig || onGap ? 36 : 17)) return wipe('Flat-landed from the sky');   // Big Air and mountain gaps: send it and ride away   // Big Air: legs of steel - send it and ride away
   const bad = Math.max(tilt / 0.52, yd / 0.55, vn / 13, R.holdingAtLand ? 1.15 : 0) * (big ? 1 : 0.6);
   const grade = bad < 0.45 ? 'Stomped' : bad < 1 ? 'Clean' : 'Sketchy';
   R.state = 'ride';
@@ -3743,7 +3887,7 @@ function kickWindow(f) {   // lip speeds that clear the knuckle and still land o
 function kickerAhead(x, z) {
   let best = null;
   for (let k = Math.floor(z / SEG) - 1; k <= Math.floor(z / SEG) + 1; k++) for (const f of segment(k).F) {
-    if (f.type !== 'kick' || f.distance) continue;   // Big Air: no speed limit, just send it
+    if (f.type !== 'kick' || (f.distance && !f.mountain)) continue;   // Big Air: no speed limit, just send it
     const lip = f.z0 + f.Lr;
     if (lip > z - 0.5 && lip < z + 230 && Math.abs(x - f.x) < f.hw + 9 + 0.3 * (lip - z) &&  (!best || f.z0 < best.z0)) best = f;
   }
