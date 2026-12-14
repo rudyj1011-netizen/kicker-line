@@ -2146,10 +2146,12 @@ const looseSkis = [0, 1].map(() => { const m = new THREE.Mesh(SKI_GEO, SKI_MATS)
 /* grab poses: where the feet go, how the skis turn (yaw > 0 swings the tip toward +x, pitch > 0 is
    nose down, roll > 0 tips the ski onto its +x edge), which hand reaches which point on which ski */
 const GRABS = {
-  mute:   { name: 'Mute',   feet: [[-0.07, 0.42, 0.10], [0.12, 0.42, 0.04]], yaw: [0.2, -0.2], pitch: [0.08, 0.12], roll: [-0.55, 0.55], hand: 'L', ski: 'R', u: 0.15, side: 1, lean: 0.95, hip: 0.6, free: [0.55, 0.12, -0.12], swing: -0.5 },   // (+x is the rider's left: a negative swing turns the tips to his right)
-  safety: { name: 'Safety', feet: [[-0.15, 0.44, 0.02], [0.15, 0.44, 0.02]], yaw: [-0.12, 0.12], pitch: [-0.12, -0.12], roll: [0.15, -0.15], hand: 'R', ski: 'R', u: 0.0, side: 1, lean: 0.8, hip: 0.6, free: [-0.55, 0.15, 0.0] },
-  tail:   { name: 'Tail',   feet: [[-0.12, 0.3, -0.2], [0.13, 0.36, -0.28]], yaw: [0.08, -0.08], pitch: [-0.42, -0.5], roll: [-0.1, 0.25], hand: 'R', ski: 'R', u: -0.7, side: 1, lean: 0.35, hip: 0.68, free: [-0.5, 0.3, 0.3] },
-  japan:  { name: 'Japan',  feet: [[-0.07, 0.5, -0.26], [0.1, 0.52, -0.32]], yaw: [0.62, -0.62], pitch: [0.72, 0.62], roll: [-0.5, 0.45], hand: 'L', ski: 'R', u: 0.22, side: -1, lean: 1.0, hip: 0.56, free: [0.5, 0.45, 0.1], skiP: -0.28 },   // knees to the chest, skis crossed in an X and held level, tips a touch up
+  mute:   { name: 'Mute',   feet: [[-0.07, 0.44, 0.11], [0.12, 0.45, 0.04]], yaw: [0.5, -0.5], pitch: [0.08, 0.12], roll: [-0.55, 0.55], hand: 'L', ski: 'R', u: 0.15, side: 1, lean: 0.93, hip: 0.6, free: [0.50, 0.14, -0.14], swing: -0.58 },   // (+x is the rider's left: a negative swing turns the tips to his right)
+  safety: { name: 'Safety', feet: [[-0.15, 0.44, 0.04], [0.15, 0.46, 0.01]], yaw: [-0.12, 0.12], pitch: [-0.12, -0.14], roll: [0.15, -0.15], hand: 'R', ski: 'R', u: 0.0, side: 1, lean: 0.82, hip: 0.6, free: [-0.50, 0.13, -0.06] },
+  tail:   { name: 'Tail',   feet: [[-0.12, 0.31, -0.2], [0.13, 0.37, -0.28]], yaw: [0.08, -0.08], pitch: [-0.42, -0.5], roll: [-0.1, 0.25], hand: 'R', ski: 'R', u: -0.7, side: 1, lean: 0.37, hip: 0.68, free: [-0.45, 0.24, 0.24] },
+  // Japan: high boots and a deep fold tuck the knees into the chest. Right hand takes the left inside edge 12 cm ahead of the boot.
+  // Pitch past vertical gives a 58-66 degree up-and-back tip; negative yaw and roll keep the raised ski outboard (+x).
+  japan:  { name: 'Japan',  feet: [[-0.10, 0.51, 0.09], [0.29, 0.61, -0.13]], yaw: [-0.10, -0.28], pitch: [0, 0], roll: [0.08, -1.18], hand: 'L', ski: 'R', u: 0.12, side: -1, lean: 0.96, hip: 0.57, free: [0.46, 0.19, -0.10], skiP: [-0.045, -2.13] },
 };
 // Persistent pose workspace. No vectors, quaternions, arrays, geometry or
 // callbacks are constructed on the animation path.
@@ -2375,8 +2377,8 @@ function poseSkier(A, time) {
     hipZ = lerp(hipZ, tailGrab ? -0.095 : -0.155, gw);
     hipX *= 1 - gw;
     pitch = lerp(pitch, gr.lean, gw);
-    chestYaw = lerp(chestYaw, tailGrab ? 1.22 : crossGrab ? 0.83 : -0.30, gw);
-    chestBank = lerp(chestBank, gr.hand === 'R' ? -0.24 : 0.24, gw);
+    chestYaw = lerp(chestYaw, tailGrab ? 1.22 : gr === GRABS.japan ? 0.68 : crossGrab ? 0.83 : -0.30, gw);
+    chestBank = lerp(chestBank, gr === GRABS.japan ? 0.17 : gr.hand === 'R' ? -0.24 : 0.24, gw);
     hipYaw = lerp(hipYaw, tailGrab ? 0.27 : 0, gw);
   }
   if (flail > 0.0001) {
@@ -2459,13 +2461,17 @@ function poseSkier(A, time) {
     sk.position.y += 0.1 * (A.layout || 0);
 
     if (gw > 0) {
-      yaw = lerp(yaw, (gr.yaw[i] + (gr.swing || 0)) * tw + 0.05 * Math.sin(time * 1.4) * A.tweak, gw);   // a slow, relaxed sway while holding it   // swing: both skis turned off to one side (a tweaked mute)
-      // Fold the tails up behind the rider for a tail grab, and raise the
-      // shovel for a crossed-ski grab rather than reaching through the knee.
-      const grabPitch = tailGrab ? 1.04 + 0.10 * A.tweak :
-        gr.skiP != null ? gr.skiP * tw : gr === GRABS.mute ? -0.32 : gr.pitch[i] * tw;
+      const japanLift = gr === GRABS.japan && i === 1;
+      const sway = 0.035 * Math.sin(time * 1.15) * A.tweak;
+      // Let the Japan shovel swing outside as it rises, then settle back past the shoulder.
+      const grabYaw = japanLift ? gr.yaw[i] * tw + 0.58 * (1 - gw) : (gr.yaw[i] + (gr.swing || 0)) * tw;
+      yaw = lerp(yaw, grabYaw + sway, gw);
+      // Japan tweaks toward vertical rather than multiplying its past-vertical pitch.
+      const grabPitch = japanLift ? gr.skiP[i] + 0.14 * A.tweak :
+        tailGrab ? 1.04 + 0.09 * A.tweak :
+        gr.skiP != null ? (Array.isArray(gr.skiP) ? gr.skiP[i] : gr.skiP) * tw : gr === GRABS.mute ? -0.32 : gr.pitch[i] * tw;
       skiPitch = lerp(skiPitch, grabPitch, gw);
-      roll = lerp(roll, gr.roll[i] * tw, gw);
+      roll = lerp(roll, gr.roll[i] * (japanLift ? 1 + 0.08 * A.tweak : tw), gw);
     }
     yaw += flail * (sg * 0.61 + 0.53 * Math.sin(time * 6.4 + i * 2.7));
     skiPitch += flail * 0.65 * Math.cos(time * 7.7 + i * 2.1);
@@ -2561,7 +2567,9 @@ function poseSkier(A, time) {
     if (gw > 0) {
       if (grabbing) hand.lerp(P.grabPoint, gw);
       else {
-        a.set(gr.free[0], gr.free[1], gr.free[2]).add(sh);
+        const drift = 0.025 * A.tweak;
+        a.set(gr.free[0], gr.free[1] + drift * Math.sin(time * 1.15),
+          gr.free[2] - drift * Math.cos(time * 1.15)).add(sh);
         hand.lerp(a, gw);
       }
     }
