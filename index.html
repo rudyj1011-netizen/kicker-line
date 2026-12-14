@@ -1708,9 +1708,16 @@ function snowFlag(g, x, z, side) {
   cloth.position.set(x + side * 0.24, y + 1.07, z); g.add(cloth);
 }
 const bannerTex = new Map();
-function banner(g, text, col, xc, z, w) {   // two posts and a printed banner across the run
+function banner(g, text, col, xc, z, w) {   // two posts and a printed banner across the run, its bottom edge well clear of the snow
   const postM = std('#2f343c', 0.5);
-  for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 4.6, 8), postM); p.position.set(xc + s * w, terrainH(xc + s * w, z, false) + 2.3, z); p.castShadow = true; g.add(p); }
+  const bh = Math.min(2.4, w * 2 / 8);   // banner height (capped so wide runs don't get a giant low-hanging sheet)
+  let top = -Infinity;   // highest snow anywhere under the banner (the run can crown or bank between the posts)
+  for (let i = 0; i <= 16; i++) { const x = xc - w + (2 * w * i) / 16; top = Math.max(top, terrainH(x, z, false), terrainH(x, z - 1.5, false), terrainH(x, z + 1.5, false)); }
+  const y = top + 4.6 + bh / 2;   // ~4.6 m of clearance under the banner
+  for (const s of [-1, 1]) {
+    const px = xc + s * w, gy = terrainH(px, z, false), ph = y + bh / 2 + 0.3 - gy;
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, ph, 8), postM); p.position.set(px, gy + ph / 2, z); p.castShadow = true; g.add(p);
+  }
   let tx = bannerTex.get(text + col);
   if (!tx) {
     const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
@@ -1718,8 +1725,8 @@ function banner(g, text, col, xc, z, w) {   // two posts and a printed banner ac
     cg.fillStyle = '#fff'; cg.font = '900 italic 84px system-ui'; cg.textAlign = 'center'; cg.textBaseline = 'middle'; cg.fillText(text, 512, 68);
     tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; bannerTex.set(text + col, tx);
   }
-  const ban = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, w * 2 / 8), new THREE.MeshStandardMaterial({ map: tx, side: THREE.DoubleSide, roughness: 0.8 }));
-  ban.position.set(xc, Math.max(terrainH(xc - w, z, false), terrainH(xc + w, z, false)) + 4.2, z); ban.rotation.y = Math.PI; g.add(ban);
+  const ban = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, bh), new THREE.MeshStandardMaterial({ map: tx, side: THREE.DoubleSide, roughness: 0.8 }));
+  ban.position.set(xc, y, z); ban.rotation.y = Math.PI; g.add(ban);
 }
 function buildDecor(k) {
   const g = new THREE.Group(), S = segment(k);
@@ -1759,17 +1766,7 @@ function buildDecor(k) {
       }
     }
   }
-  if (k === 0) {   // the start gate
-    const z = -6, w = W(z) + 2, xc = cx(z);
-    const postM = std('#2f343c', 0.5);
-    for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 6, 8), postM); p.position.set(xc + s * w, terrainH(xc + s * w, z, false) + 3, z); p.castShadow = true; g.add(p); }
-    const c = document.createElement('canvas'); c.width = 1024; c.height = 128;
-    const cg = c.getContext('2d'); cg.fillStyle = '#e0432a'; cg.fillRect(0, 0, 1024, 128);
-    cg.fillStyle = '#fff'; cg.font = '900 italic 84px system-ui'; cg.textAlign = 'center'; cg.textBaseline = 'middle'; cg.fillText('KICKER LINE', 512, 68);
-    const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace;
-    const ban = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, w * 2 / 8), new THREE.MeshStandardMaterial({ map: tx, side: THREE.DoubleSide, roughness: 0.8 }));
-    ban.position.set(xc, terrainH(xc, z, false) + 5.4, z); ban.rotation.y = Math.PI; g.add(ban);
-  }
+  if (k === 0) { const z = -6; banner(g, 'KICKER LINE', '#e0432a', cx(z), z, W(z) + 2); }   // the start gate
   scene.add(g); decor.set(k, g);
 }
 function updateDecor(pz) {
