@@ -51,6 +51,8 @@
   #toast{position:fixed;left:0;right:0;top:13vh;text-align:center;pointer-events:none;color:#fff;transition:opacity .35s;}
   #toast .t1{font:900 italic clamp(26px,4.2vw,46px) system-ui;letter-spacing:1px;text-transform:uppercase;text-shadow:0 3px 0 rgba(6,16,32,.45),0 10px 24px rgba(6,16,32,.35);}
   #toast .t2{margin-top:6px;font:800 clamp(13px,1.6vw,17px) system-ui;letter-spacing:3px;text-transform:uppercase;color:var(--accent);text-shadow:0 2px 8px rgba(6,16,32,.5);}
+  #dist{position:fixed;right:calc(18px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));font:900 italic 24px system-ui;color:#fff;text-shadow:0 2px 8px rgba(6,16,32,.45);pointer-events:none;font-variant-numeric:tabular-nums;}
+  #dist small{font:800 11px system-ui;letter-spacing:2px;margin-left:5px;opacity:.85;}
   #hint{position:fixed;left:14px;bottom:12px;font:700 11px system-ui;letter-spacing:1px;color:rgba(30,52,82,.55);pointer-events:none;}
   #fade{position:fixed;inset:0;background:#eef6fd;pointer-events:none;opacity:1;transition:opacity .6s ease;}
   #err{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;color:#13263c;font:600 15px system-ui;text-align:center;padding:30px;}
@@ -88,6 +90,7 @@
   <div class="tb" id="tFF" data-k="flipF">↻<small>FRONT</small></div><div class="tb" id="tFB" data-k="flipB">↺<small>BACK</small></div>
   <div class="tb" id="tPause" data-k="pause">❚❚</div>
 </div>
+<div id="dist" class="hidden">0<small>M</small></div>
 <div id="title" class="screen">
   <div class="ttl">
     <div class="kick">Endless mountain · 3D</div>
@@ -310,7 +313,7 @@ function pitchBase(z) {
   const regional = grade + districtValue(z, 'grade');
   const pb = lerp(5, clamp(lerp(regional, target, Math.min(1, env * districtValue(z, 'rolls'))), 3.5, 37.5), sstep(0, 108, z)), ze = zoneEnv(z);
   const ce = courseEnv(z), C = ce > 0 ? courseOf(sectionAt(z)) : null;
-  const groomed = C && C.type === 'distance' ? lerp(lerp(28, C.pitch, sstep(C.ramp - 50, C.ramp - 12, z)), 33, sstep(C.ramp + 60, C.ramp + 110, z) * (1 - sstep(C.ramp + 460, C.ramp + 540, z))) : C ? C.pitch : pb;
+  const groomed = C && C.type === 'distance' ? lerp(lerp(28, C.pitch, sstep(C.ramp - 50, C.ramp - 12, z)), 37, sstep(C.ramp + 40, C.ramp + 80, z) * (1 - sstep(C.ramp + 400, C.ramp + 480, z))) : C ? C.pitch : pb;
   const pc = C ? lerp(pb, groomed, ce) : pb;
   return ze > 0 ? lerp(pc, zoneOf(sectionAt(z)).pitch, ze) : pc;
 }
@@ -325,23 +328,28 @@ function segment(k) {
 // (flat snow, or a pit), then a landing kicker (a face, a rounded knuckle and a long steep landing that
 // blends back into the slope). The gap is solved by simulating the flight so the design speed lands
 // about a third of the way down the landing; faster still lands, slower comes up short.
-const kickSpeed = s => s > 1 ? 28 : 20.5 + 5.5 * s;
-function makeKicker(z, s, r, pit) {
-  const big = s > 1, Lr = big ? 24 : 13 + 6 * s;
+const kickSpeed = s => s > 1 ? 28 : 16.5 + 6.5 * s;   // park kickers: small and medium; Big Air is the only giant
+function makeKicker(z, s, r, pit) {   // shortest landing that the design flight fits (lengthened in steps if needed)
+  let f;
+  for (const m of [1, 0.8, 0.64, 0.5, 1.3, 1.7]) { f = buildKicker(z, s, r, pit, m); if (f.solved) break; }
+  return f;
+}
+function buildKicker(z, s, r, pit, sm) {
+  const big = s > 1, Lr = big ? 22 : 9 + 6 * s;
   const tanP = Math.tan(pitchBase(z + Lr - 0.45) * D2R);
   // Set the actual departure angle relative to horizontal, not the hill.
-  const tanT = tanP + Math.tan((big ? 21 : 23 + 4 * s) * D2R);
-  const Hk = tanT * Lr / 2, hw = big ? 12 : 5.6 + 2.1 * s;
+  const tanT = tanP + Math.tan((big ? 14 : 20 + 5 * s) * D2R);   // Big Air leaves flatter: less height to fall
+  const Hk = tanT * Lr / 2, hw = big ? 12 : 4.6 + 2.1 * s;
   const Bk = Hk / Math.tan(55 * D2R);
-  const steep = big ? 210 : 44 + 24 * s;
-  const landPitch = big ? 33 : pitchBase(z + Lr + 75);
-  const sL = Math.max(0.04, Math.tan((big ? 37 : 32 + 3 * s) * D2R) - Math.tan(landPitch * D2R));
+  const steep = (big ? 130 : 32 + 22 * s) * sm;
+  const landPitch = big ? 37 : pitchBase(z + Lr + 50);
+  const sL = Math.max(0.04, Math.tan((big ? 41 : 32 + 3 * s) * D2R) - Math.tan(landPitch * D2R));
   const HL = sL * steep;
   const Fk = HL / Math.tan(42 * D2R), Kt = big ? 4 : 2.5 + r;
   const ease = big ? 36 : 14 + 6 * s, LL = steep + ease;
   const landHW = big ? 19 : hw + 4.5;
   // Integrate the local grade once. Never call terrainH during segment construction.
-  const drop = new Float64Array(big ? 561 : 321);
+  const drop = new Float64Array(big ? 561 : 421);
   for (let i = 1; i < drop.length; i++)
     drop[i] = drop[i - 1] + Math.tan(pitchBase(z + i - 0.5) * D2R);
   const base = u => {
@@ -416,13 +424,13 @@ function buildSegment(k) {
 
     // Only build park terrain on reasonably wide, consistent cruiser pitches.
     // Check the whole takeoff/landing corridor, not just the ramp entrance.
-    const due = !F.some(f => f.type === 'kick') && ![1, 2, 3].some(d => k - d >= 1 && segment(k - d).F.some(f => f.type === 'kick' && !f.distance));   // none for ~600 m: look harder
-    if ((due || (r >= 0.065 && r < 0.3)) && r >= 0.065 && w > 12 && grade >= 10 && grade <= 25) {
-      const s0 = 0.15 + R() * (w > 21 ? 0.85 : 0.55), rr = R(), pit = R() < 0.25 ? 1.2 + R() * 1.4 : 0;
+    const due = !F.some(f => f.type === 'kick') && ![1].some(d => k - d >= 1 && segment(k - d).F.some(f => f.type === 'kick' && !f.distance));   // none for ~600 m: look harder
+    if ((due || (r >= 0.065 && r < 0.48)) && r >= 0.065 && w > 10 && grade >= 8 && grade <= 28) {
+      const s0 = R() < 0.5 ? 0.04 + R() * 0.26 : 0.3 + R() * (w > 21 ? 0.45 : 0.3), rr = R(), pit = R() < 0.25 ? 1.2 + R() * 1.4 : 0;
       let placed = false;
-      for (const s of [s0, s0 * 0.6]) {   // try the drawn size, then a smaller jump if it doesn't fit here
+      for (const s of [s0, s0 * 0.6, 0.06]) {   // try the drawn size, then a smaller jump if it doesn't fit here
       const f = makeKicker(z, s, rr, pit);
-      let fits = f.solved && f.G > 5 && !reserved(z - 30, z + f.len + 45);
+      let fits = f.solved && f.G > 3.5 && !reserved(z - 30, z + f.len + 45);
       let left = -Infinity, right = Infinity;
       // Intersect the usable corridors: one straight flight line must fit all of them.
       for (let u = -12; fits && u <= f.len + 12; u += 2) {
@@ -430,13 +438,13 @@ function buildSegment(k) {
         const width = lerp(f.hw, f.landHW, sstep(f.Lr, f.a, u));
         const room = W(z + u) - width - 2.2;
         left = Math.max(left, mid - room); right = Math.min(right, mid + room);
-        fits = left <= right && p > 7 && p < 32;
+        fits = left <= right && p > 5 && p < 34;
         if (u >= f.uk && u < f.uk + f.HL / f.sL)
           fits = fits && Math.tan(p * D2R) + f.sL >= 0.39;
       }
       if (fits) {
         f.x = clamp(cx(z + f.Lr), left, right); F.push(f);
-        z += f.len + 95 + R() * 105; placed = true; break;
+        z += f.len + 40 + R() * 70; placed = true; break;
       }
       }
       if (placed) continue;
@@ -2637,7 +2645,9 @@ function kickGapAt(z) {   // the kicker whose takeoff/gap/landing face spans z (
     if (f.type === 'kick' && z > f.z0 - 2 && z < f.z0 + f.uk + 2) return f;
   return null;
 }
+const DIST = { z0: -34, shown: -1 };   // distance travelled this run (resets when you start from the top)
 function spawnAt(z, speed) {
+  if (z <= 0) DIST.z0 = z;
   let zz = z, x;
   const gk = kickGapAt(z);
   if (gk && z > gk.z0 + gk.Lr) { zz = gk.z0 + gk.uk + 8; x = gk.x; }   // cased it: back on your feet on the landing
@@ -2976,7 +2986,8 @@ function land(g) {
   }
   if (tilt > 1.0) return wipe(flips || Math.abs(R.phi - fs) > 1 ? (R.phi - fs > 0 ? 'Over-rotated' : 'Under-rotated') : 'Landed on your back');
   if (yd > (n.y < 0.8 ? 1.5 : 1.2)) return wipe('Landed sideways');   // a steep wall is more forgiving about direction
-  if (vn > 17) return wipe('Flat-landed from the sky');
+  const Cb = courseOf(sectionAt(R.p.z)), onBig = Cb && Cb.type === 'distance' && R.p.z > Cb.ramp && R.p.z < Cb.ramp + 620;
+  if (vn > (onBig ? 36 : 17)) return wipe('Flat-landed from the sky');   // Big Air: legs of steel - send it and ride away
   const bad = Math.max(tilt / 0.52, yd / 0.55, vn / 13, R.holdingAtLand ? 1.15 : 0) * (big ? 1 : 0.6);
   const grade = bad < 0.45 ? 'Stomped' : bad < 1 ? 'Clean' : 'Sketchy';
   R.state = 'ride';
@@ -3538,6 +3549,7 @@ function setUI(s) {
   $('pause').classList.toggle('hidden', s !== 'pause');
   $('hint').classList.toggle('hidden', s !== 'play');
   $('touch').classList.toggle('on', s === 'play');
+  $('dist').classList.toggle('hidden', s !== 'play');
   if (s !== 'play') for (const k in IN) if (typeof IN[k] === 'number') IN[k] = 0;
   AUTO.on = s === 'title' || MP_BOT;   // ?bot=1: a practice rider that rides itself
   CAM.mode = s === 'title' ? 'orbit' : 'chase';
@@ -3714,7 +3726,7 @@ function kickerAhead(x, z) {
   for (let k = Math.floor(z / SEG) - 1; k <= Math.floor(z / SEG) + 1; k++) for (const f of segment(k).F) {
     if (f.type !== 'kick' || f.distance) continue;   // Big Air: no speed limit, just send it
     const lip = f.z0 + f.Lr;
-    if (lip > z - 0.5 && lip < z + 110 && Math.abs(x - f.x) < f.hw + 9 && (!best || f.z0 < best.z0)) best = f;
+    if (lip > z - 0.5 && lip < z + 230 && Math.abs(x - f.x) < f.hw + 9 + 0.3 * (lip - z) &&  (!best || f.z0 < best.z0)) best = f;
   }
   return best;
 }
@@ -3753,6 +3765,7 @@ function updateWorld(dt) {
   if (trackDirty) { trackGeo.attributes.position.needsUpdate = true; trackGeo.attributes.color.needsUpdate = true; trackDirty = false; }
   if (toastT > 0) { toastT -= dt; if (toastT <= 0) $('toast').style.opacity = 0; }
   updateSpeedGauge();
+  if (ui === 'play') { const d = Math.max(0, Math.round(R.p.z - DIST.z0)); if (d !== DIST.shown) { DIST.shown = d; $('dist').firstChild.nodeValue = d.toLocaleString(); } }
   sfx.update();
 }
 /* ============================================================== multiplayer (test server): when the page is served by

@@ -35,13 +35,13 @@ server.on('upgrade', (req, socket) => {
   const accept = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   socket.setNoDelay(true);
-  const me = { id: nextId++ };
+  const me = { id: nextId++, seen: Date.now() };
   clients.set(socket, me);
   socket.write(frame(JSON.stringify({ t: 'hello', id: me.id })));
   console.log(`player ${me.id} joined (${clients.size} online)`);
   let buf = Buffer.alloc(0);
   socket.on('data', chunk => {
-    buf = Buffer.concat([buf, chunk]);
+    buf = Buffer.concat([buf, chunk]); me.seen = Date.now();
     while (buf.length >= 2) {
       const op = buf[0] & 15, masked = buf[1] & 128;
       let len = buf[1] & 127, off = 2;
@@ -51,7 +51,7 @@ server.on('upgrade', (req, socket) => {
       const mask = buf.subarray(off, off + 4), data = Buffer.from(buf.subarray(off + 4, off + 4 + len));
       for (let i = 0; i < len; i++) data[i] ^= mask[i & 3];
       buf = buf.subarray(off + 4 + len);
-      if (op === 8) return socket.end();
+      if (op === 8) { bye(); return socket.destroy(); }
       if (op === 9) { socket.write(Buffer.from([0x8a, 0])); continue; }   // ping -> pong
       if (op !== 1 || len > 2000) continue;
       try { const m = JSON.parse(data.toString()); m.id = me.id; broadcast(socket, JSON.stringify(m)); } catch { /* ignore junk */ }
@@ -60,4 +60,6 @@ server.on('upgrade', (req, socket) => {
   const bye = () => { if (!clients.delete(socket)) return; broadcast(null, JSON.stringify({ t: 'bye', id: me.id })); console.log(`player ${me.id} left (${clients.size} online)`); };
   socket.on('close', bye); socket.on('error', bye);
 });
+// Riders send 15 times a second. One silent for 20 s is gone (closed tab, dead tunnel link): free the slot.
+setInterval(() => { const t = Date.now(); for (const [s, me] of clients) if (t - me.seen > 20000) { s.destroy(); s.emit('close'); } }, 5000);
 server.listen(PORT, () => console.log(`Kicker Line multiplayer on http://localhost:${PORT}  (max ${MAX_PLAYERS} riders)`));
