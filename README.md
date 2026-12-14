@@ -21,3 +21,7 @@ cloudflared tunnel --url http://localhost:8777
 ```
 
 Send friends the `https://….trycloudflare.com` link it prints (people on your Wi-Fi can use `http://<your-ip>:8777`). The GitHub Pages version stays single player.
+
+## Roadmap
+
+Planned game modes and direction: see [ROADMAP.md](ROADMAP.md).
