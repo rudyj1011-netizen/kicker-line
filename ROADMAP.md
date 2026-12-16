@@ -18,6 +18,7 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 - Runs are scored on rail grinds, flips, spins, grabs and other tricks.
 - **Difficulty tiers:** bigger jumps and a longer course at higher tiers.
 - **Needs:** rails and grinding (none exist yet), a trick-scoring system, spectator camera, turn-based match flow.
+- **Added Dec 16:** this is a terrain park slopestyle run, a mix of rails and jumps. Keep it decently short and not too crazy; the current jumps are a good base. It tracks your trick points. It must work in single player on the GitHub Pages copy as well as 1v1 on the multiplayer server. Rails and grinding are the first big piece to build.
 
 ### 2. Ski racer: giant slalom (1v1)
 - A dynamic giant slalom course that's very fast but technical.
@@ -39,6 +40,12 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 - The map keeps getting better over time.
 - **Public server:** anyone can join and meet others on the slopes.
 - **Needs:** lives and game-over flow, distance counter, and a public server (see below).
+
+## Planned feature: instant replay and clips (all modes)
+
+- Keep a rolling buffer of the last ~10 seconds of gameplay.
+- After a great jump, the player presses a button to save that clip, without having been screen-recording.
+- Still to decide: capture video from the canvas, or record the rider's state and replay it in the engine (lighter, and allows new camera angles).
 
 ## Multiplayer: where it stands
 
