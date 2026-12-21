@@ -2582,9 +2582,9 @@ const GRABS = {
   mute:   { name: 'Mute',   feet: [[-0.07, 0.44, 0.11], [0.12, 0.45, 0.04]], yaw: [0.5, -0.5], pitch: [0.08, 0.12], roll: [-0.55, 0.55], hand: 'L', ski: 'R', u: 0.15, side: 1, lean: 0.93, hip: 0.6, free: [0.50, 0.14, -0.14], swing: -0.58 },   // (+x is the rider's left: a negative swing turns the tips to his right)
   safety: { name: 'Safety', feet: [[-0.15, 0.44, 0.04], [0.15, 0.46, 0.01]], yaw: [-0.12, 0.12], pitch: [-0.12, -0.14], roll: [0.15, -0.15], hand: 'R', ski: 'R', u: 0.0, side: 1, lean: 0.82, hip: 0.6, free: [-0.50, 0.13, -0.06] },
   tail:   { name: 'Tail',   feet: [[-0.12, 0.31, -0.2], [0.13, 0.37, -0.28]], yaw: [0.08, -0.08], pitch: [-0.42, -0.5], roll: [-0.1, 0.25], hand: 'R', ski: 'R', u: -0.7, side: 1, lean: 0.37, hip: 0.68, free: [-0.45, 0.24, 0.24] },
-  // Japan: high boots and a deep fold tuck the knees into the chest. Right hand takes the left inside edge 12 cm ahead of the boot.
-  // Pitch past vertical gives a 58-66 degree up-and-back tip; negative yaw and roll keep the raised ski outboard (+x).
-  japan:  { name: 'Japan',  feet: [[-0.10, 0.51, 0.09], [0.29, 0.61, -0.13]], yaw: [-0.10, -0.28], pitch: [0, 0], roll: [0.08, -1.18], hand: 'L', ski: 'R', u: 0.12, side: -1, lean: 0.96, hip: 0.57, free: [0.46, 0.19, -0.10], skiP: [-0.045, -2.13] },
+  // Japan: the right hand reaches back behind the right knee and takes the left ski behind the heel, pulling its tail up behind
+  // his back; that tip points down and crosses under the other ski, which stays flat. Chest up, free arm out in front.
+  japan:  { name: 'Japan',  feet: [[-0.13, 0.43, 0.13], [0.07, 0.34, -0.02]], yaw: [-0.12, 0.52], pitch: [0, 0], roll: [0.06, -0.42], hand: 'L', ski: 'R', u: -0.40, side: -1, lean: 0.66, hip: 0.49, free: [0.44, -0.02, 0.27], skiP: [-0.06, 0.58] },
 };
 // Persistent pose workspace. No vectors, quaternions, arrays, geometry or
 // callbacks are constructed on the animation path.
@@ -2768,9 +2768,16 @@ function poseSkier(A, time) {
   const tuck = A.tuck * float;
   const speedTuck = sstep(0.02, 0.76, A.speedTuck) * groundWeight * (1 - flail);
   const gr = A.grab, gw = gr ? sstep(0, 1, A.gw) : 0;
-  const tw = 1 + 0.35 * A.tweak;
+  const tw = 1 + 0.24 * A.tweak;
   const tailGrab = gr === GRABS.tail;
-  const crossGrab = gr === GRABS.mute || gr === GRABS.japan;
+  const japan = gr === GRABS.japan, crossGrab = gr === GRABS.mute;
+  // Style: each air draws its own numbers, and a slow wander keeps shoulders, hands and eyes from ever sitting still
+  const vary = A.vary || 0, vr = k => 2 * (Math.sin(vary * 91.7 + k * 37.3) * 4375.85 % 1 + 1) % 2 - 1;
+  const va = vr(1), vb = vr(2), vc = vr(3), vd = vr(4), tweak = A.tweak * (0.75 + 0.35 * va);
+  const n1 = vnoise(time * 0.31, vary * 9, 631), n2 = vnoise(time * 0.43, 4.7, 632), n3 = vnoise(time * 0.22, 8.1, 633), n4 = vnoise(time * 0.57, 2.9, 634);
+  const live = 1 - flail, calm = live * (1 - 0.65 * Math.abs(carve)) * (1 - 0.6 * A.tuck);
+  const shifty = float * (1 - gw) * (1 - skiSat(Math.abs(A.spin) * 0.7)) * (1 - (A.layout || 0)) * (1 - 0.7 * A.tuck) * Math.sign(vb) * (0.6 + 0.5 * Math.abs(vb)) * sstep(0.15, 0.95, A.airT) * (0.8 + 0.35 * Math.sin(A.airT * 1.9 + vc));   // a shifty: hips one way, shoulders the other, swung out slow and brought back for the landing
+  const suck = float * (1 - gw) * (1 - (A.layout || 0)) * (1 - A.tuck) * (0.5 + 0.5 * va) * sstep(0.1, 0.7, A.airT);   // some airs he pulls his knees up, some he hangs long
 
   // The smoothed simulation crouch supplies sustained loading. The much
   // faster oscillator supplies the first compression and elastic recovery.
@@ -2783,7 +2790,8 @@ function poseSkier(A, time) {
     - 0.060 * float - 0.118 * tuck + 0.085 * launch + bob + 0.014 * skate * skate;
   let hipZ = -0.084 - 0.145 * compression - 0.054 * float - 0.050 * tuck
     + 0.066 * launch - 0.025 * impact;
-  let hipX = 0.043 * load * groundWeight + 0.022 * carve + 0.011 * rate
+  hipY += 0.007 * Math.sin(time * 1.7) * calm - 0.02 * n2 * calm;   // breathing, and the knees staying loose
+  let hipX = 0.030 * n1 * calm + 0.043 * load * groundWeight + 0.022 * carve + 0.011 * rate
     + 0.049 * skate - 0.016 * spin;
   let pitch = 0.2 + 0.36 * compression + 0.05 * speed +
     0.16 * P.crouchLag + 0.12 * impact + 0.085 * float +
@@ -2800,7 +2808,8 @@ function poseSkier(A, time) {
   let chestYaw = groundWeight * (-0.44 * downhill - 0.25 * P.edgeLag -
     0.115 * rate - 0.12 * A.skid * carve) +
     0.58 * spin + 0.66 * switchLook - 0.085 * skate;
-  let chestBank = angulation - 0.047 * rate + 0.043 * spin;
+  chestYaw += 0.15 * n1 * calm + 0.85 * shifty; hipYaw += 0.06 * n3 * calm - 0.30 * shifty; pitch += 0.045 * n4 * calm + 0.16 * suck - 0.05 * float * (1 - gw) * vc;
+  let chestBank = 0.05 * n3 * calm + angulation - 0.047 * rate + 0.043 * spin;
   let pelvisBank = -0.075 * carve + 0.035 * skate;
 
   const lay = A.layout || 0;   // layout: long body, hips through, chest open and a soft arch
@@ -2809,9 +2818,9 @@ function poseSkier(A, time) {
     hipY = lerp(hipY, gr.hip + 0.165, gw);
     hipZ = lerp(hipZ, tailGrab ? -0.095 : -0.155, gw);
     hipX *= 1 - gw;
-    pitch = lerp(pitch, gr.lean, gw);
-    chestYaw = lerp(chestYaw, tailGrab ? 1.22 : gr === GRABS.japan ? 0.68 : crossGrab ? 0.83 : -0.30, gw);
-    chestBank = lerp(chestBank, gr === GRABS.japan ? 0.17 : gr.hand === 'R' ? -0.24 : 0.24, gw);
+    pitch = lerp(pitch, gr.lean + 0.07 * va - 0.10 * tweak, gw);   // chest comes up as he settles into it
+    chestYaw = lerp(chestYaw, (tailGrab ? 1.22 : japan ? -0.42 : crossGrab ? 0.83 : -0.30) + 0.15 * vb * tweak, gw);
+    chestBank = lerp(chestBank, (japan ? 0.20 : gr.hand === 'R' ? -0.24 : 0.24) + 0.07 * vc, gw);
     hipYaw = lerp(hipYaw, tailGrab ? 0.27 : 0, gw);
   }
   if (flail > 0.0001) {
@@ -2848,7 +2857,8 @@ function poseSkier(A, time) {
   // Balance the helmet against the slope and root roll. In a spin the eyes
   // spot the landing ahead of the shoulders, rather than following the hips.
   const headYaw = groundWeight * (-0.54 * downhill + 0.14 * carve + 0.13 * rate)
-    + 0.96 * spin + 1.19 * switchLook + gw * (crossGrab ? 0.22 : -0.14);
+    + 0.96 * spin + 1.19 * switchLook + gw * (crossGrab ? 0.22 : japan ? 0.30 : -0.14)
+    + calm * (0.10 * n2 + 0.62 * sstep(0.34, 0.62, Math.abs(n3)) * Math.sign(n3) * (1 - 0.8 * gw)) + 0.18 * vd * float;   // now and then he looks around
   const headPitch = 0.065 - 0.69 * P.slope * groundWeight +
     0.135 * compression + 0.12 * tuck + 0.08 * impact +
     0.19 * gw + flail * 0.41 * Math.sin(time * 6.1) - 0.45 * lay;   // layout: head back, eyes on the sky
@@ -2894,18 +2904,14 @@ function poseSkier(A, time) {
     sk.position.y += 0.1 * (A.layout || 0);
 
     if (gw > 0) {
-      const japanLift = gr === GRABS.japan && i === 1;
-      const sway = 0.035 * Math.sin(time * 1.15) * A.tweak;
-      // Let the Japan shovel swing outside as it rises, then settle back past the shoulder.
-      const grabYaw = japanLift ? gr.yaw[i] * tw + 0.58 * (1 - gw) : (gr.yaw[i] + (gr.swing || 0)) * tw;
-      yaw = lerp(yaw, grabYaw + sway, gw);
-      // Japan tweaks toward vertical rather than multiplying its past-vertical pitch.
-      const grabPitch = japanLift ? gr.skiP[i] + 0.14 * A.tweak :
-        tailGrab ? 1.04 + 0.09 * A.tweak :
-        gr.skiP != null ? (Array.isArray(gr.skiP) ? gr.skiP[i] : gr.skiP) * tw : gr === GRABS.mute ? -0.32 : gr.pitch[i] * tw;
+      const sway = 0.045 * n2 * A.tweak + 0.09 * vc * tweak, held = (gr.ski === 'R') === (i === 1);
+      yaw = lerp(yaw, (gr.yaw[i] + (gr.swing || 0)) * tw + sway, gw);
+      const grabPitch = tailGrab ? 1.04 + 0.09 * A.tweak :
+        japan ? gr.skiP[i] + (held ? 0.13 * tweak : 0.10 * vb * tweak) : gr === GRABS.mute ? -0.32 + 0.12 * vb * tweak : gr.pitch[i] * tw;
       skiPitch = lerp(skiPitch, grabPitch, gw);
-      roll = lerp(roll, gr.roll[i] * (japanLift ? 1 + 0.08 * A.tweak : tw), gw);
+      roll = lerp(roll, gr.roll[i] * (japan ? 1 : tw), gw);
     }
+    if (!flail) { yaw -= 1.12 * shifty; skiPitch += 0.10 * vd * float * (1 - gw) + 0.05 * n1 * float; sk.position.y += 0.17 * suck; sk.position.z += 0.06 * suck; roll += 0.16 * shifty; }
     yaw += flail * (sg * 0.61 + 0.53 * Math.sin(time * 6.4 + i * 2.7));
     skiPitch += flail * 0.65 * Math.cos(time * 7.7 + i * 2.1);
     roll += flail * 0.59 * Math.sin(time * 5.9 + i * 3.1);
@@ -2934,7 +2940,7 @@ function poseSkier(A, time) {
   if (gw > 0) {
     const gi = gr.ski === 'R' ? 1 : 0, hi = gr.hand === 'R' ? 1 : 0;
     const sk = B.sides[gi].ski;
-    P.grabPoint.set(gr.side * 0.054, 0.026, gr.u)
+    P.grabPoint.set(gr.side * 0.054, 0.026, gr.u + 0.05 * vd)
       .applyQuaternion(sk.quaternion).add(sk.position);
     a.subVectors(P.shoulders[hi], P.grabPoint);
     const reach = Math.max(0.0001, a.length());
@@ -2981,6 +2987,13 @@ function poseSkier(A, time) {
     dy += 0.048 * sg * skate - 0.030 * Math.abs(push);
     dz -= 0.105 * tuck;
     dx *= 1 - 0.35 * tuck;
+    {   // loose, never mirrored: each hand drifts on its own, and in the air each settles where it likes
+      const m = vnoise(time * 0.47, i * 5.3 + 1.1, 641), q = vnoise(time * 0.36, i * 7.7 + 2.3, 642), s1 = vr(5 + i), s2 = vr(7 + i);
+      dx += calm * 0.045 * m * sg + float * (0.13 * s1 + 0.06 * m) * sg; dy += calm * 0.055 * q + float * (0.24 * s2 + 0.09 * q); dz += calm * 0.05 * m - float * (0.17 * s1 - 0.08 * q);
+      // laid right over in a carve, the inside hand trails down and brushes the snow
+      const drag = groundWeight * live * sstep(0.62, 0.98, Math.abs(A.lean)) * Math.max(0, Math.min(1, inside)) * (1 - 0.6 * speedTuck) * (0.8 + 0.2 * n2);
+      dx = lerp(dx, sg * 0.36, drag * 0.8); dy = lerp(dy, -0.47, drag * 0.8); dz = lerp(dz, 0.10, drag * 0.8);
+    }
     if (A.layout) {   // arms hang loose by the sides, a little behind
       const ly = A.layout;
       dx = lerp(dx, sg * 0.19, ly); dy = lerp(dy, -0.52, ly); dz = lerp(dz, -0.16 + 0.04 * Math.sin(time * 1.9 + i), ly);
@@ -3001,8 +3014,9 @@ function poseSkier(A, time) {
       if (grabbing) hand.lerp(P.grabPoint, gw);
       else {
         const drift = 0.025 * A.tweak;
-        a.set(gr.free[0], gr.free[1] + drift * Math.sin(time * 1.15),
-          gr.free[2] - drift * Math.cos(time * 1.15)).add(sh);
+        // the loose arm: floats out, up, or hangs back, different every time
+        a.set(gr.free[0] * (1 + 0.10 * vb) + 0.03 * n4, gr.free[1] + 0.16 * va * A.tweak + drift * Math.sin(time * 1.15) + 0.04 * n1,
+          gr.free[2] + 0.13 * vc * A.tweak - drift * Math.cos(time * 1.15)).add(sh);
         hand.lerp(a, gw);
       }
     }
@@ -3078,7 +3092,7 @@ const R = {
   edge: 0, tuck: 0, crouch: 0, scrub: 0, lean: 0, land: 0, airT: 0, coyote: 0, popLoad: 0, layout: 0, flipT: 0, layFlipT: 0,
   psiT: 0, sig: 0, phi: 0, roll: 0, wSig: 0, wPhi: 0, phi0: 0,
   grab: null, gw: 0, gv: 0, grabT: 0, grabBest: null, grabBestT: 0, holdingAtLand: false,
-  sw: false, swT: 0, revert: 0, wipeT: 0, angV: new V3(), carveOut: 0, skid: 0, powder: 0, onBox: false, speed: 0,
+  sw: false, swT: 0, revert: 0, wipeT: 0, angV: new V3(), carveOut: 0, skid: 0, set: 0, brk: 0, vary: 0.5, lastG: null, lastGT: 9, powder: 0, onBox: false, speed: 0,
 };
 const _f = new V3(), _l = new V3(), _n = new V3(), _acc = new V3(), _tmp = new V3(), _tmp2 = new V3(), _bx = new V3(), _by = new V3(), _bz = new V3(), _mb = new THREE.Matrix4();
 function kickGapAt(z) {   // the kicker whose takeoff/gap/landing face spans z (you can't climb out of a gap)
@@ -3122,7 +3136,7 @@ function spawnAt(z, speed) {
   looseSkis.forEach(s => s.m.visible = false);
   if (MG.on) mgEnd();
   MG.prevZ = R.p.z; MG.prevX = R.p.x;
-  R.flow = 0; R.flowSide = 0; R.flowGap = 9;
+  R.flow = 0; R.flowSide = 0; R.flowGap = 9; R.set = 0; R.brk = 0; R.skid = 0; R.lastG = null;
   skier.body.skiL.visible = skier.body.skiR.visible = true;
   trackLast[0] = trackLast[1] = null;
 }
@@ -3133,7 +3147,16 @@ function heldGrab() {   // E mute · Q japan · D safety · A tail
   if (IN.gTail) return GRABS.tail;
   return null;
 }
+const GRABKEY = { gMute: 'mute', gJapan: 'japan', gSafety: 'safety', gTail: 'tail' };
+function tapGrab(k) { if (GRABKEY[k]) { R.lastG = GRABS[GRABKEY[k]]; R.lastGT = 0; } }
+function wantedGrab(left) {   // hold for as long as you like, or just tap: a tap still makes a proper grab, even a touch before takeoff
+  if (left < 0.2) return null;   // he lets go in time for the landing by himself
+  const h = heldGrab(); if (h) return h;
+  if (!R.lastG) return null;
+  return (R.grab === R.lastG ? R.grabT < clamp((R.airT + left) * 0.36, 0.5, 1.15) && R.lastGT < 1.7 : R.lastGT < 0.45) ? R.lastG : null;
+}
 function stepRider(dt) {
+  if (heldGrab()) { R.lastG = heldGrab(); R.lastGT = 0; } else R.lastGT += dt;
   const gk = R.state !== 'air' ? kickGapAt(R.p.z) : null;   // stuck in a jump's gap (cased it): no downhill progress for 2 s → back on the landing
   if (gk && R.p.z > gk.z0 + gk.Lr + 1) {
     if (R.p.z > (R.gapZ || -1e9) + 1) { R.gapZ = R.p.z; R.stallT = 0; }
@@ -3163,7 +3186,10 @@ function stepRide(dt) {
   R.flowGap = (R.flowGap ?? 9) + dt;
   if (Math.abs(R.edge) > 0.45 && R.speed > 7) {
     const sd = Math.sign(R.edge);
-    if (sd !== R.flowSide) { if (R.flowSide && R.flowGap < 2.4) R.flow = Math.min(1, (R.flow || 0) + 0.2); R.flowSide = sd; R.flowGap = 0; }
+    if (sd !== R.flowSide) {   // rolled onto the other edge: a turn finished clean feeds the next one, a rushed or blown one doesn't
+      if (R.flowSide && R.flowGap > 0.3 && R.flowGap < 2.4 && R.brk < 0.3) R.flow = Math.min(1, (R.flow || 0) + 0.26);
+      R.flowSide = sd; R.flowGap = 0; R.set = 0;
+    }
   }
   if (R.flowGap > 2.6 || R.speed < 6) R.flow = Math.max(0, (R.flow || 0) - dt * 0.2);
   const tuckIn = AUTO.on ? AUTO.tuck : IN.down ? 1 : 0;   // ↓ crouch: cuts drag and loads the pop
@@ -3176,7 +3202,17 @@ function stepRide(dt) {
   if (R.revert) { const k = Math.min(dt, 0.34 - R.revert); R.psi += Math.PI * k / 0.34; R.revert += dt; if (R.revert >= 0.34) { R.revert = 0; R.sw = false; } }
   // heading: carve radius tightens with edge, steer harder when slow (pivot)
   const va0 = v.dot(_f);
-  let yr = R.edge * clamp(Math.abs(va0) / 10.5, 1.05, 2.25) * (1 - 0.45 * R.tuck) * (R.onBox ? 0.25 : 1);
+  // Carve or skid. On a set edge the skis only bend into the arc the snow can hold, so they run on rails: no slip, no
+  // spray, and the turn drives you forward. Hang on to it too long, or crank the skis across the hill, and the
+  // edge lets go: they swing round fast, throw snow and dump speed (which is also how you brake).
+  const ae = Math.abs(R.edge), inPipe = Math.abs(_n.x) > 0.4 || planAt(p.z).course?.type === 'pipe';
+  R.set = ae > 0.35 ? Math.min(3, R.set + dt) : Math.max(0, R.set - dt * 5);
+  const across = Math.sign(R.edge) * wrapPi(Math.atan2(v.x, v.z) - Math.atan2(cxd(p.z), 1));
+  const blown = spd < 5 || inPipe ? 0 : sstep(0.55, 0.9, ae) * Math.max(sstep(0.92, 1.25, across), sstep(1.7, 2.3, R.set));
+  R.brk += (blown - R.brk) * Math.min(1, dt * (blown > R.brk ? 6 : 4));
+  const pivot = clamp(Math.abs(va0) / 10.5, 1.05, 2.25), hold = (lerp(16.5 + 6 * sstep(0.25, 1.3, R.set), 10, R.powder) + 3 * (R.flow || 0)) / Math.max(5, Math.abs(va0));
+  let yr = R.edge * (inPipe ? pivot : lerp(Math.min(pivot, hold), pivot, R.brk)) * (1 - 0.45 * R.tuck) * (R.onBox ? 0.25 : 1);
+  const clean = (1 - R.brk) * (1 - R.scrub) * (1 - 0.8 * R.powder) * (R.onBox || R.revert ? 0 : 1);
   R.psi += yr * dt;
   _f.set(Math.sin(R.psi), 0, Math.cos(R.psi)); _f.addScaledVector(_n, -_f.dot(_n)).normalize(); _l.crossVectors(_n, _f).normalize();
   // gravity along the snow
@@ -3184,26 +3220,29 @@ function stepRide(dt) {
   let va = v.dot(_f), vl = v.dot(_l);
   // grip: bleed sideways speed into the heading, limited by how much the edge can hold
   const revertSlip = R.revert ? 0.15 : 1;
-  const grip = lerp(15, 6.5, R.powder) * (1 - 0.85 * R.scrub) * revertSlip * (R.onBox ? 0.2 : 1);
-  const aMax = lerp(17, 9, R.powder) * (1 - 0.7 * R.scrub) * revertSlip;
+  const grip = lerp(lerp(15, 44, clean), 6.5, R.powder) * (1 - 0.85 * R.scrub) * revertSlip * (R.onBox ? 0.2 : 1);
+  const aMax = lerp(lerp(15, 30, clean), 9, R.powder) * (1 - 0.7 * R.scrub) * revertSlip;
   const dl = Math.min(Math.abs(vl) * (1 - Math.exp(-grip * dt)), aMax * dt);
   const vl2 = vl - Math.sign(vl) * dl;
-  const skid = clamp(Math.abs(vl) / Math.max(3, spd), 0, 1); R.skid = lerp(R.skid, skid, Math.min(1, dt * 10));
-  const keep = 0.1 + 0.85 * (1 - clamp(skid * 2.4, 0, 1));
+  const skid = clamp(Math.abs(vl) / Math.max(3, spd) - 0.03, 0, 1); R.skid = lerp(R.skid, skid, Math.min(1, dt * 10));
+  const keep = 0.1 + 0.9 * (1 - clamp(skid * 2.4, 0, 1));
   let va2 = (va >= 0 ? 1 : -1) * Math.sqrt(Math.max(0, va * va + keep * (vl * vl - vl2 * vl2)));
   // snow friction and air drag (tuck cuts drag, powder and skids bite)
-  const mu = lerp(0.035, 0.085, R.powder) + 0.65 * R.scrub + 0.3 * skid + (R.onBox ? -0.02 : 0);
+  const mu = lerp(0.035, 0.085, R.powder) + 0.65 * R.scrub + 0.3 * skid + 0.16 * R.brk + (R.onBox ? -0.02 : 0);
   const k = lerp(0.0030, 0.00155, R.tuck) + 0.0055 * R.powder;
   const dec = mu * G * _n.y + k * spd * spd;
   const sg = Math.sign(va2) || 1;
   va2 = sg * Math.max(0, Math.abs(va2) - dec * dt);
+  // the drive out of a clean carve: builds as you link them, fades out at silly speeds
+  const drive = inPipe || spd < 6 ? 0 : clean * sstep(0.3, 0.85, ae) * sstep(0.1, 0.4, R.set) * (1 - R.tuck * 0.6) * (0.9 + 1.9 * (R.flow || 0)) * (1 - sstep(26, 37, spd)) * sstep(0.02, 0.1, Math.hypot(_n.x, _n.z));
+  va2 += sg * drive * dt;
   if ((AUTO.on ? AUTO.push : Math.abs(va2) < 2.2) && Math.abs(va2) < 5.5) va2 += (R.sw && !AUTO.on ? -1 : 1) * (AUTO.on ? 2.7 : 1.6) * dt;   // skate / pole push from slow (automatic for the player), backwards if you're switch
   if (!R.revert) { if (va2 < -0.6 && !R.sw) { R.sw = true; R.swT = 0; } else if (va2 > 0.6 && R.sw) R.sw = false; }   // switch is simply: are the skis travelling tails-first
   v.set(0, 0, 0).addScaledVector(_f, va2).addScaledVector(_l, vl2 * (1 - Math.min(1, k * spd * dt)));
   // lean into the turn (centripetal)
   const latA = yr * va2;
   const fl = R.flow || 0;
-  R.lean = lerp(R.lean, clamp(Math.atan2(latA, G) * lerp(0.64, 1.1, fl), -1.02, 1.02) * (1 - R.scrub * 0.6), Math.min(1, dt * lerp(2.1, 9, fl)));
+  R.lean = lerp(R.lean, clamp(Math.atan2(latA, G) * lerp(0.74, 1.08, fl), -1.06, 1.06) * (1 - R.scrub * 0.6), Math.min(1, dt * lerp(3.2, 8, fl)));
   R.crouch = lerp(R.crouch, clamp(0.12 + 0.35 * Math.abs(R.edge) * Math.min(1, spd / 15) + 0.82 * R.tuck + 0.6 * R.land, 0, 1), Math.min(1, dt * 8));
   R.land = Math.max(0, R.land - dt * 2.2);
   // pop
@@ -3260,7 +3299,7 @@ function comOffset() {
   return airOffset.copy(comLocal).applyQuaternion(R.Q);
 }
 function takeOff(popped) {
-  R.state = 'air'; R.airT = 0;
+  R.state = 'air'; R.airT = 0; R.vary = Math.round(Math.random() * 100) / 100;   // every air gets its own style
   _plT = 0;
   // body frame at takeoff: heading, pitched to the snow you left (nose up off a kicker)
   const vh = Math.hypot(R.v.x, R.v.z);
@@ -3379,12 +3418,12 @@ function stepAir(dt) {
     const want = Math.asin(clamp(_plN.x * rx + _plN.z * rz, -1, 1)) * (R.flipT > 0.3 ? sstep(0.9, 0.3, left) : 1);
     R.roll += (want - R.roll) * Math.min(1, dt * 2.4); }
   // grabs
-  const gr = A ? AUTO.grab : heldGrab();
-  if (gr && gr !== R.grab && R.gw < 0.25) { R.grab = gr; R.grabT = 0; }
+  const gr = A ? AUTO.grab : wantedGrab(left);
+  if (gr && gr !== R.grab && R.gw < 0.4) { R.grab = gr; R.grabT = 0; }
   const want = gr && gr === R.grab ? 1 : 0;
   if (R.grab) {
-    R.gv += (want - R.gw) * 95 * dt - R.gv * 19.5 * dt; R.gw += R.gv * dt;   // critically damped: eases in and holds, no bounce
-    if (want) { R.grabT += dt; if (R.grabT > R.grabBestT && R.grabT > 0.25) { R.grabBest = R.grab; R.grabBestT = R.grabT; } }
+    R.gv += (want - R.gw) * (want ? 130 : 95) * dt - R.gv * (want ? 21.5 : 18.5) * dt; R.gw += R.gv * dt;   // critically damped: eases in and holds, no bounce
+    if (want) { R.grabT += dt; if (R.grabT > R.grabBestT && R.grabT > 0.16) { R.grabBest = R.grab; R.grabBestT = R.grabT; } }
     if (!want && R.gw < 0.02 && Math.abs(R.gv) < 0.1) { R.grab = null; R.gw = 0; R.gv = 0; }
   }
   R.holdingAtLand = !!want && R.gw > 0.5;
@@ -3596,8 +3635,9 @@ function laySkiTracks() {
     const d = Math.hypot(x - last.x, z - last.z);
     if (d < 0.45) continue;
     if (d < 4) {
-      const deep = Math.min(1, R.powder * 0.86 + R.skid * 0.72 + R.scrub * 0.8);
-      const w = 0.048 + R.powder * 0.145 + R.skid * 0.19 + R.scrub * 0.21;
+      const rail = Math.abs(R.edge) * (1 - R.brk) * Math.min(1, R.speed / 12);   // a carved edge cuts a thin, deep trench
+      const deep = Math.min(1, R.powder * 0.86 + R.skid * 0.72 + R.scrub * 0.8 + rail * 0.75);
+      const w = 0.048 - 0.012 * rail + R.powder * 0.145 + R.skid * 0.19 + R.scrub * 0.21;
       addTrackQuad(last, cur, w, w, 0.55 + deep * 0.35, deep);
     }
     trackLast[s] = cur;
@@ -3649,11 +3689,13 @@ function emitRideFx(dt, n) {
   const spd = R.speed;
   laySkiTracks();
   const speed = Math.min(1, spd / 16), powder = R.powder;
-  const carve = Math.min(1, R.edge * R.edge) * speed;
-  const kick = Math.min(1, carve * 0.85 + R.skid + R.scrub);
-  const dust = Math.min(35, Math.max(0, spd - 8) * 1.5);
-  const rate = Math.min(620, dust + speed * (kick * 270 + powder * 260 + R.scrub * 100));
-  sprayAcc = Math.min(32, sprayAcc + rate * dt);
+  // a clean carve on groomed snow throws nothing: snow only flies when the edge slips, or off the piste
+  const slip = sstep(0.04, 0.32, R.skid);
+  const kick = Math.min(1, slip * 1.15 + R.brk * 0.5 * slip + R.scrub);
+  const dust = Math.min(35, Math.max(0, spd - 8) * 1.5) * powder;
+  const roost = slip * (1 - powder * 0.5);   // blowing the edge out on groomed snow throws a proper sheet of it
+  const rate = Math.min(900, dust + speed * (roost * 620 + kick * 270 + powder * 260 + R.scrub * 100));
+  sprayAcc = Math.min(40, sprayAcc + rate * dt);
   _tmp.set(1, 0, 0).applyQuaternion(R.Q);
   const slopeSide = n ? n.x * _tmp.x + n.z * _tmp.z : 0;
   const side = Math.abs(slopeSide) > 0.035 ? Math.sign(slopeSide) : -Math.sign(R.edge || 1);
@@ -3661,7 +3703,7 @@ function emitRideFx(dt, n) {
   while (sprayAcc >= 1) {
     sprayAcc -= 1;
     const fine = Math.random() * rate < dust;
-    const cloud = fine || Math.random() < 0.16 + powder * 0.44;
+    const cloud = fine || Math.random() < 0.16 + powder * 0.44 + roost * 0.22;
     const ski = kick > 0.2 && Math.random() < 0.85 ? side : (Math.random() < 0.5 ? -1 : 1);
     const tail = 0.22 + Math.random() * 0.45;
     const out = ski * (0.45 + Math.random() * (0.9 + kick * 5 + powder * 2));
@@ -3672,8 +3714,8 @@ function emitRideFx(dt, n) {
       R.p.z + _tmp.z * ski * 0.14 - R.v.z * inv * tail,
       R.v.x * carry + _tmp.x * out, up, R.v.z * carry + _tmp.z * out,
       cloud ? 0.7 + Math.random() * 0.55 + powder * 0.6 : 0.38 + Math.random() * 0.58,
-      cloud ? 0.28 + Math.random() * 0.38 + powder * 0.6 : 0.07 + Math.random() * 0.19,
-      fine ? 0.11 : cloud ? 0.2 + powder * 0.1 : 0.58 + kick * 0.18, cloud ? 1 : 0);
+      cloud ? 0.28 + Math.random() * 0.38 + powder * 0.6 + roost * 0.45 : 0.07 + Math.random() * 0.19,
+      fine ? 0.11 : cloud ? 0.2 + powder * 0.1 + roost * 0.16 : 0.58 + kick * 0.18, cloud ? 1 : 0);
   }
 }
 function updateParticles(dt) {
@@ -3786,6 +3828,7 @@ function updateCamera(dt) {
   if (CAM.snap) { CAM.pos.copy(des); CAM.snap = false; } else CAM.pos.lerp(des, 1 - Math.exp(-dt * k));
   const look = _tmp.copy(target).addScaledVector(CAM.dir, CAM.mode === 'orbit' ? 0 : 4.5 - 2 * CAM.air).add(_tmp2.set(0, -0.55, 0));
   camera.position.copy(CAM.pos); camera.lookAt(look);
+  CAM.roll = lerp(CAM.roll || 0, R.state === 'ride' && CAM.mode !== 'orbit' ? R.lean * 0.055 : 0, 1 - Math.exp(-dt * 3.5)); camera.rotateZ(CAM.roll);   // a hint of bank in the turns
   CAM.fov = lerp(CAM.fov, 60 + clamp(spd * 0.32, 0, 24), Math.min(1, dt * 2));
   if (Math.abs(camera.fov - CAM.fov) > 0.05) { camera.fov = CAM.fov; camera.updateProjectionMatrix(); }
 }
@@ -4069,7 +4112,7 @@ addEventListener('keydown', e => {
   if (k === 'r') { act('restart'); return; }
   if (k === ' ') { e.preventDefault(); if (!e.repeat) IN.pop = true; return; }
   const m = KEYMAP[k]; if (!m) return;
-  e.preventDefault(); IN[m] = 1;   // (↓ tucks on the snow and back-flips in the air)
+  e.preventDefault(); if (!e.repeat) tapGrab(m); IN[m] = 1;   // (↓ tucks on the snow and back-flips in the air)
 });
 // Touch controls: hold ◀ ▶ to carve/spin, ▼ crouch (back-flip tuck in the air), POP at the lip, ⟳ ⟲ flips, GRAB in the air.
 if (TOUCH) {
@@ -4081,7 +4124,7 @@ if (TOUCH) {
       e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {} ids.add(e.pointerId); b.classList.add('dn');
       if (k === 'pause') { setUI(ui === 'pause' ? 'play' : 'pause'); return; }
       if (ui !== 'play') return;
-      if (k === 'pop') IN.pop = true; else IN[k] = 1;
+      if (k === 'pop') IN.pop = true; else { IN[k] = 1; tapGrab(k); }
       navigator.vibrate?.(8);
     });
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
@@ -4214,7 +4257,7 @@ const POST = (() => {
 
 /* ============================================================== main loop */
 const skierInput = {
-  crouch: 0, air: 0, airT: 0, left: 0, tuck: 0, grab: null, gw: 0, tweak: 0,
+  crouch: 0, air: 0, airT: 0, left: 0, vary: 0.5, layout: 0, speedTuck: 0, handsUp: 0, tuck: 0, grab: null, gw: 0, tweak: 0,
   scrub: 0, flail: false, carve: 0, wedge: false, speed: 0, edge: 0,
   lean: 0, land: 0, load: 0, popped: false, spin: 0, switch: false,
   skid: 0, powder: 0, slope: 0, fall: 0
@@ -4246,6 +4289,7 @@ function placeSkier(alpha) {
   A.wedge = riding && R.speed < 3;
   A.grab = R.grab;
   A.gw = R.gw;
+  A.vary = R.vary;
   A.tweak = sstep(0.3, 1.7, R.grabT);   // a slow, lazy tweak
   A.speedTuck = riding ? R.tuck : 0;
   A.tuck = airborne ? R.tuck * (1 - sstep(0, 1, R.gw)) : 0;
@@ -4467,7 +4511,7 @@ requestAnimationFrame(() => { $('fade').style.opacity = 0; });
 requestAnimationFrame(frame);
 
 // test / tuning hook
-window.__ks = { PLAN, PT, planAt, sidesAt, offp, layTo, treeAt, POST, sun, sunWide, AIR, R, IN, AUTO, QUAL, weatherAt, segment, terrainH, featureD, cx, W, E, chunks, scene, camera, renderer, startRun, titleDemo, spawnAt, setUI, act,
+window.__ks = { IN, GRABS, POSE, tapGrab, skier, setPose(f) { f(skierInput); poseSkier(skierInput, clock); }, skierInput, PLAN, PT, planAt, sidesAt, offp, layTo, treeAt, POST, sun, sunWide, AIR, R, IN, AUTO, QUAL, weatherAt, segment, terrainH, featureD, cx, W, E, chunks, scene, camera, renderer, startRun, titleDemo, spawnAt, setUI, act,
   step(n, auto) { for (let i = 0; i < n; i++) { clock += STEP; if (auto ?? AUTO.on) autopilot(); stepRider(STEP); } },
   world(dt = 1 / 60) { updateWorld(dt); }, render(a = 1, dt = 1 / 60) { renderFrame(a, dt); },
   kickWindow, predictLipSpeed, kickerAhead, kickLandU, makeKicker, pitchBase, sectionAt, courseOf, zoneOf,
