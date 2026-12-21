@@ -2604,7 +2604,7 @@ const makePose = () => ({
   turnRate: 0, crouchRate: 0, distance: 0, stride: 0,
   air: 0, float: 0, spin: 0, switchLook: 0, switchSign: 1,
   wipe: 0, land: 0, spring: 0, springV: 0,
-  popAge: 10, popped: false, load: 0, scrub: 0, powder: 0,
+  popAge: 10, popped: false, load: 0, stop: 0, scrub: 0, powder: 0,
   ikD: new V3(), ikP: new V3(), ikX: new V3(), ikZ: new V3(),
   ikU: new V3(), ikV: new V3(), joint: new V3(),
   ikM: new THREE.Matrix4(), ikQ0: new THREE.Quaternion(), ikQ1: new THREE.Quaternion()
@@ -2686,7 +2686,7 @@ function skierDynamics(A, time) {
     P.popAge = 10;
     P.popped = false;
     P.load = A.load;
-    P.scrub = A.scrub;
+    P.scrub = A.scrub; P.stop = A.stop || 0;
     P.powder = A.powder;
     P.stride = P.distance = 0;
   }
@@ -2713,6 +2713,7 @@ function skierDynamics(A, time) {
   P.stride += dt * (4.3 + 1.05 * skiSat(P.velocity * 0.75));
   P.load = skiFollow(P.load, A.load, 12, dt);
   P.scrub = skiFollow(P.scrub, A.scrub, 14, dt);
+  P.stop = skiFollow(P.stop, A.stop || 0, 11, dt);
   P.powder = skiFollow(P.powder, A.powder, 6, dt);
 
   P.air = skiFollow(P.air, A.air, A.air ? 15 : 25, dt);
@@ -2812,6 +2813,11 @@ function poseSkier(A, time) {
   let chestBank = 0.05 * n3 * calm + angulation - 0.047 * rate + 0.043 * spin;
   let pelvisBank = -0.075 * carve + 0.035 * skate;
 
+  // Hockey stop: hips and skis across the hill, chest and eyes still down it, knees driven in, loose on top
+  const stp = P.stop * groundWeight * live, ast = Math.abs(stp), dig = ast * sstep(1, 10, P.velocity);
+  chestYaw -= stp * (0.36 + 0.10 * va); chestBank -= stp * (0.10 + 0.05 * vb); hipYaw -= 0.14 * stp;
+  hipX += 0.05 * stp * dig; hipY -= 0.035 * dig; pitch += (0.05 + 0.05 * vc) * ast;
+
   const lay = A.layout || 0;   // layout: long body, hips through, chest open and a soft arch
   hipY += 0.13 * lay; hipZ += 0.24 * lay; pitch -= 0.95 * lay;   // straight legs, hips driven through, chest open and leaning back: a banana arch
   if (gw > 0) {
@@ -2857,7 +2863,7 @@ function poseSkier(A, time) {
   // Balance the helmet against the slope and root roll. In a spin the eyes
   // spot the landing ahead of the shoulders, rather than following the hips.
   const headYaw = groundWeight * (-0.54 * downhill + 0.14 * carve + 0.13 * rate)
-    + 0.96 * spin + 1.19 * switchLook + gw * (crossGrab ? 0.22 : japan ? 0.30 : -0.14)
+    - 0.50 * stp + 0.96 * spin + 1.19 * switchLook + gw * (crossGrab ? 0.22 : japan ? 0.30 : -0.14)
     + calm * (0.10 * n2 + 0.62 * sstep(0.34, 0.62, Math.abs(n3)) * Math.sign(n3) * (1 - 0.8 * gw)) + 0.18 * vd * float;   // now and then he looks around
   const headPitch = 0.065 - 0.69 * P.slope * groundWeight +
     0.135 * compression + 0.12 * tuck + 0.08 * impact +
@@ -2882,7 +2888,7 @@ function poseSkier(A, time) {
   const rootLean = A.lean * groundWeight;
   P.snowQ.setFromAxisAngle(_skZ, rootLean);
   const edgeAngle = rootLean + carve * (0.145 + 0.075 * speed) * grip;
-  const lateral = 0.132 + 0.019 * bend + 0.018 * P.powder + 0.013 * slow;
+  const lateral = 0.132 + 0.038 * ast + 0.019 * bend + 0.018 * P.powder + 0.013 * slow;
   const skiLift = (0.052 * air + 0.053 * float + 0.225 * tuck) * (1 - 0.75 * (A.layout || 0));
   const swing = 0.055 * spin * float;
   for (let i = 0; i < 2; i++) {
@@ -2994,6 +3000,10 @@ function poseSkier(A, time) {
       const drag = groundWeight * live * sstep(0.62, 0.98, Math.abs(A.lean)) * Math.max(0, Math.min(1, inside)) * (1 - 0.6 * speedTuck) * (0.8 + 0.2 * n2);
       dx = lerp(dx, sg * 0.36, drag * 0.8); dy = lerp(dy, -0.47, drag * 0.8); dz = lerp(dz, 0.10, drag * 0.8);
     }
+    if (ast > 0.001) {   // downhill hand out in front, uphill hand low and trailing; never quite the same twice
+      const up = sg * Math.sign(stp) > 0;
+      dx += sg * ast * (up ? 0.10 + 0.05 * vd : 0.07 + 0.06 * vb); dy += ast * (up ? -0.05 + 0.05 * vc : 0.09 + 0.07 * va); dz += ast * (up ? -0.13 + 0.06 * va : 0.03 + 0.05 * vd);
+    }
     if (A.layout) {   // arms hang loose by the sides, a little behind
       const ly = A.layout;
       dx = lerp(dx, sg * 0.19, ly); dy = lerp(dy, -0.52, ly); dz = lerp(dz, -0.16 + 0.04 * Math.sin(time * 1.9 + i), ly);
@@ -3092,9 +3102,14 @@ const R = {
   edge: 0, tuck: 0, crouch: 0, scrub: 0, lean: 0, land: 0, airT: 0, coyote: 0, popLoad: 0, layout: 0, flipT: 0, layFlipT: 0,
   psiT: 0, sig: 0, phi: 0, roll: 0, wSig: 0, wPhi: 0, phi0: 0,
   grab: null, gw: 0, gv: 0, grabT: 0, grabBest: null, grabBestT: 0, holdingAtLand: false,
+  stop: 0, stopSide: 1, stopW: 0, stopT: 0, stopDir: 0, stopOk: true, stopHeld: false,   // hockey stop
   sw: false, swT: 0, revert: 0, wipeT: 0, angV: new V3(), carveOut: 0, skid: 0, set: 0, brk: 0, vary: 0.5, lastG: null, lastGT: 9, powder: 0, onBox: false, speed: 0,
 };
 const _f = new V3(), _l = new V3(), _n = new V3(), _acc = new V3(), _tmp = new V3(), _tmp2 = new V3(), _bx = new V3(), _by = new V3(), _bz = new V3(), _mb = new THREE.Matrix4();
+function onRampAt(p) {   // on a kicker's takeoff: S there is a back flip being loaded up, not the brakes
+  const f = kickGapAt(p.z);
+  return !!f && p.z < f.z0 + f.Lr + 0.5 && Math.abs(featureD(p.x, p.z, true)) > 0.05;
+}
 function kickGapAt(z) {   // the kicker whose takeoff/gap/landing face spans z (you can't climb out of a gap)
   for (let kk = Math.floor(z / SEG) - 2; kk <= Math.floor(z / SEG); kk++) for (const f of segment(kk).F)
     if (f.type === 'kick' && z > f.z0 - 2 && z < f.z0 + f.uk + 2) return f;
@@ -3136,7 +3151,7 @@ function spawnAt(z, speed) {
   looseSkis.forEach(s => s.m.visible = false);
   if (MG.on) mgEnd();
   MG.prevZ = R.p.z; MG.prevX = R.p.x;
-  R.flow = 0; R.flowSide = 0; R.flowGap = 9; R.set = 0; R.brk = 0; R.skid = 0; R.lastG = null;
+  R.flow = 0; R.flowSide = 0; R.flowGap = 9; R.set = 0; R.brk = 0; R.skid = 0; R.lastG = null; R.stop = 0; R.stopW = 0; R.stopT = 0; R.stopOk = false; R.stopHeld = false;
   skier.body.skiL.visible = skier.body.skiR.visible = true;
   trackLast[0] = trackLast[1] = null;
 }
@@ -3192,7 +3207,25 @@ function stepRide(dt) {
     }
   }
   if (R.flowGap > 2.6 || R.speed < 6) R.flow = Math.max(0, (R.flow || 0) - dt * 0.2);
-  const tuckIn = AUTO.on ? AUTO.tuck : IN.down ? 1 : 0;   // ↓ crouch: cuts drag and loads the pop
+  const inPipe = Math.abs(_n.x) > 0.4 || planAt(p.z).course?.type === 'pipe';
+  // Hockey stop: hold S on the snow. The skis swing across your line of travel and the uphill edges bite; let go and they
+  // swing back and run. A held-over back flip never brakes: S has to be pressed fresh, off the kickers and out of the pipe.
+  const sKey = !AUTO.on && IN.flipB > 0;
+  if (!sKey) { R.stopOk = true; R.stopHeld = false; }
+  const wantStop = sKey && R.stopOk && !inPipe && !R.onBox && !R.revert && !onRampAt(p);
+  R.stopT = wantStop ? R.stopT + dt : 0;
+  const stopping = R.stopT > 0.05;
+  if (stopping) R.stopHeld = true;   // this press is a brake until you let go: rolling off a lip with it won't flip you, popping will
+  if (R.stop < 0.02 && spd > 1.5) R.stopDir = Math.atan2(v.x, v.z);
+  if (stopping && R.stop < 0.02) {   // which way round: the way you're steering, else the way you're already turned, else whichever he feels like
+    const o = Math.sin(R.psi - R.stopDir);
+    R.stopSide = Math.abs(steer) > 0.1 ? Math.sign(steer) : Math.abs(R.edge) > 0.2 ? Math.sign(R.edge) : Math.abs(o) > 0.12 ? Math.sign(o) : Math.random() < 0.5 ? -1 : 1;
+    R.vary = Math.round(Math.random() * 100) / 100; R.stopW = 0;
+  }
+  R.stop += clamp((stopping ? 1 : 0) - R.stop, -dt * 3.2, dt * 5);
+  const hs = sstep(0, 1, R.stop);
+  if (hs > 0.01 && spd > 1.5) R.stopDir = Math.atan2(v.x, v.z);
+  const tuckIn = AUTO.on ? AUTO.tuck : IN.down && !stopping ? 1 : 0;   // ↓ crouch: cuts drag and loads the pop
   R.tuck += (tuckIn - R.tuck) * Math.min(1, dt * 5);
   const scrubIn = AUTO.on && AUTO.scrub ? 1 : 0;
   R.scrub += (scrubIn - R.scrub) * Math.min(1, dt * 7);
@@ -3205,23 +3238,30 @@ function stepRide(dt) {
   // Carve or skid. On a set edge the skis only bend into the arc the snow can hold, so they run on rails: no slip, no
   // spray, and the turn drives you forward. Hang on to it too long, or crank the skis across the hill, and the
   // edge lets go: they swing round fast, throw snow and dump speed (which is also how you brake).
-  const ae = Math.abs(R.edge), inPipe = Math.abs(_n.x) > 0.4 || planAt(p.z).course?.type === 'pipe';
+  const ae = Math.abs(R.edge);
   R.set = ae > 0.35 ? Math.min(3, R.set + dt) : Math.max(0, R.set - dt * 5);
   const across = Math.sign(R.edge) * wrapPi(Math.atan2(v.x, v.z) - Math.atan2(cxd(p.z), 1));
   const blown = spd < 5 || inPipe ? 0 : sstep(0.55, 0.9, ae) * Math.max(sstep(0.92, 1.25, across), sstep(1.7, 2.3, R.set));
-  R.brk += (blown - R.brk) * Math.min(1, dt * (blown > R.brk ? 6 : 4));
+  if (R.stop > 0) { R.set = 0; R.flow = Math.max(0, (R.flow || 0) - dt * 0.5 * hs); }
+  R.brk += (blown * (1 - hs) - R.brk) * Math.min(1, dt * (blown > R.brk ? 6 : 4));
   const pivot = clamp(Math.abs(va0) / 10.5, 1.05, 2.25), hold = (lerp(16.5 + 6 * sstep(0.25, 1.3, R.set), 10, R.powder) + 3 * (R.flow || 0)) / Math.max(5, Math.abs(va0));
-  let yr = R.edge * (inPipe ? pivot : lerp(Math.min(pivot, hold), pivot, R.brk)) * (1 - 0.45 * R.tuck) * (R.onBox ? 0.25 : 1);
-  const clean = (1 - R.brk) * (1 - R.scrub) * (1 - 0.8 * R.powder) * (R.onBox || R.revert ? 0 : 1);
+  let yr = R.edge * (inPipe ? pivot : lerp(Math.min(pivot, hold), pivot, R.brk)) * (1 - 0.45 * R.tuck) * (R.onBox ? 0.25 : 1) * (1 - hs);
+  const clean = (1 - hs) * (1 - R.brk) * (1 - R.scrub) * (1 - 0.8 * R.powder) * (R.onBox || R.revert ? 0 : 1);
   R.psi += yr * dt;
+  if (R.stop > 0) {   // swing the skis with a sprung, critically damped turn: quick, never snappy
+    const fwd = stopping ? 1.40 : 0, want = R.sw ? R.stopSide * (Math.PI - fwd) : R.stopSide * fwd;
+    const w0 = stopping ? 9.5 : 8, err = wrapPi(R.stopDir + want - R.psi);
+    R.stopW += (err * w0 * w0 - 2 * w0 * R.stopW) * dt;
+    R.psi += R.stopW * dt;
+  } else R.stopW = 0;
   _f.set(Math.sin(R.psi), 0, Math.cos(R.psi)); _f.addScaledVector(_n, -_f.dot(_n)).normalize(); _l.crossVectors(_n, _f).normalize();
   // gravity along the snow
   _acc.set(0, -G, 0); _acc.addScaledVector(_n, -_acc.dot(_n)); v.addScaledVector(_acc, dt);
   let va = v.dot(_f), vl = v.dot(_l);
   // grip: bleed sideways speed into the heading, limited by how much the edge can hold
   const revertSlip = R.revert ? 0.15 : 1;
-  const grip = lerp(lerp(15, 44, clean), 6.5, R.powder) * (1 - 0.85 * R.scrub) * revertSlip * (R.onBox ? 0.2 : 1);
-  const aMax = lerp(lerp(15, 30, clean), 9, R.powder) * (1 - 0.7 * R.scrub) * revertSlip;
+  const grip = lerp(lerp(15, 44, clean), 6.5, R.powder) * (1 - 0.85 * R.scrub) * (1 - 0.97 * hs) * revertSlip * (R.onBox ? 0.2 : 1);
+  const aMax = lerp(lerp(15, 30, clean), 9, R.powder) * (1 - 0.7 * R.scrub) * (1 - 0.97 * hs) * revertSlip;
   const dl = Math.min(Math.abs(vl) * (1 - Math.exp(-grip * dt)), aMax * dt);
   const vl2 = vl - Math.sign(vl) * dl;
   const skid = clamp(Math.abs(vl) / Math.max(3, spd) - 0.03, 0, 1); R.skid = lerp(R.skid, skid, Math.min(1, dt * 10));
@@ -3236,14 +3276,19 @@ function stepRide(dt) {
   // the drive out of a clean carve: builds as you link them, fades out at silly speeds
   const drive = inPipe || spd < 6 ? 0 : clean * sstep(0.3, 0.85, ae) * sstep(0.1, 0.4, R.set) * (1 - R.tuck * 0.6) * (0.9 + 1.9 * (R.flow || 0)) * (1 - sstep(26, 37, spd)) * sstep(0.02, 0.1, Math.hypot(_n.x, _n.z));
   va2 += sg * drive * dt;
-  if ((AUTO.on ? AUTO.push : Math.abs(va2) < 2.2) && Math.abs(va2) < 5.5) va2 += (R.sw && !AUTO.on ? -1 : 1) * (AUTO.on ? 2.7 : 1.6) * dt;   // skate / pole push from slow (automatic for the player), backwards if you're switch
-  if (!R.revert) { if (va2 < -0.6 && !R.sw) { R.sw = true; R.swT = 0; } else if (va2 > 0.6 && R.sw) R.sw = false; }   // switch is simply: are the skis travelling tails-first
+  if (!stopping && R.stop < 0.3 && (AUTO.on ? AUTO.push : Math.abs(va2) < 2.2) && Math.abs(va2) < 5.5) va2 += (R.sw && !AUTO.on ? -1 : 1) * (AUTO.on ? 2.7 : 1.6) * dt;   // skate / pole push from slow (automatic for the player), backwards if you're switch
+  if (!R.revert && R.stop < 0.05) { if (va2 < -0.6 && !R.sw) { R.sw = true; R.swT = 0; } else if (va2 > 0.6 && R.sw) R.sw = false; }   // switch is simply: are the skis travelling tails-first
   v.set(0, 0, 0).addScaledVector(_f, va2).addScaledVector(_l, vl2 * (1 - Math.min(1, k * spd * dt)));
+  if (hs > 0) {   // the edges plough off speed along the way you're really going, as hard as the skis are across it
+    const sp = v.length(), bite = sp > 0.5 ? Math.abs(Math.sin(R.psi - Math.atan2(v.x, v.z))) : 1;
+    if (sp > 0) v.multiplyScalar(Math.max(0, 1 - hs * bite * lerp(1.22, 0.95, R.powder) * G * _n.y * dt / sp));
+    v.applyAxisAngle(_n, steer * (R.sw ? -1 : 1) * 0.45 * hs * Math.min(1, sp / 6) * dt);   // lean on ← → to drift the slide
+  }
   // lean into the turn (centripetal)
   const latA = yr * va2;
   const fl = R.flow || 0;
-  R.lean = lerp(R.lean, clamp(Math.atan2(latA, G) * lerp(0.74, 1.08, fl), -1.06, 1.06) * (1 - R.scrub * 0.6), Math.min(1, dt * lerp(3.2, 8, fl)));
-  R.crouch = lerp(R.crouch, clamp(0.12 + 0.35 * Math.abs(R.edge) * Math.min(1, spd / 15) + 0.82 * R.tuck + 0.6 * R.land, 0, 1), Math.min(1, dt * 8));
+  R.lean = lerp(R.lean, clamp(Math.atan2(latA, G) * lerp(0.74, 1.08, fl), -1.06, 1.06) * (1 - R.scrub * 0.6) * (1 - hs) + hs * R.stopSide * lerp(0.24, 0.66, sstep(1, 14, spd)), Math.min(1, dt * lerp(lerp(3.2, 8, fl), 9, hs)));
+  R.crouch = lerp(R.crouch, clamp(0.12 + 0.35 * Math.abs(R.edge) * Math.min(1, spd / 15) + 0.82 * R.tuck + 0.6 * R.land + (stopping ? (R.stopT < 0.16 ? -0.12 : 0.5 * sstep(1, 12, spd)) : 0), 0, 1), Math.min(1, dt * 8));
   R.land = Math.max(0, R.land - dt * 2.2);
   // pop
   const popNow = AUTO.on ? AUTO.pop : IN.pop;
@@ -3261,7 +3306,7 @@ function stepRide(dt) {
     if (spd > 7) return wipe(R.onBox ? 'Clipped the box' : 'Caught an edge');
   }
   if (_n.y < 0.62 && g.n.y - _n.y > 0.22 && v.y > 1.0) { p.y = Math.max(p.y, g.h); return takeOff(false); }   // rode up a steep wall and over its lip: you leave it going up
-  if (gap > 0.14) return takeOff(false);
+  if (gap > (stopping ? 0.4 : 0.14)) return takeOff(false);
   if (spd > 4 && !R.onBox && R.land < 0.6) {
     // Fly the next 0.12 s ballistically (gravity plus a little leg absorption). If the snow falls away
     // under that path the whole way, the snow can't hold you: you're airborne - off any crest, roller or lip.
@@ -3271,7 +3316,7 @@ function stepRide(dt) {
       last = yb - terrainH(p.x + v.x * t, p.z + v.z * t, true);
       clear = last > -0.004;
     }
-    if (clear && last > 0.03) { p.y = Math.max(p.y, g.h); return takeOff(false); }
+    if (clear && last > (stopping ? 0.22 : 0.03)) { p.y = Math.max(p.y, g.h); return takeOff(false); }
   }
   p.y = g.h;
   const vn = v.dot(g.n); v.addScaledVector(g.n, -vn);
@@ -3304,7 +3349,14 @@ function takeOff(popped) {
   // body frame at takeoff: heading, pitched to the snow you left (nose up off a kicker)
   const vh = Math.hypot(R.v.x, R.v.z);
   _f.set(Math.sin(R.psi), 0, Math.cos(R.psi)); _f.addScaledVector(_n, -_f.dot(_n)).normalize();
-  R.psiT = R.psi; R.sig = 0; R.phi = popped ? -Math.asin(clamp(_f.y, -1, 1)) : -Math.asin(clamp(_f.y, -1, 1)) * 0.9 - Math.atan2(R.v.y, Math.max(0.5, vh)) * 0.1; R.phi0 = R.phi;
+  let sig0 = 0; if (popped) R.stopHeld = false;
+  if (R.stop > 0.05 && vh > 1) {   // mid hockey stop: fly along the line of travel, the sideways part untwists on its own
+    const line = Math.atan2(R.v.x, R.v.z) + (R.sw ? Math.PI : 0);
+    sig0 = wrapPi(R.psi - line); R.psi = line;
+    _f.set(Math.sin(R.psi), 0, Math.cos(R.psi)); _f.addScaledVector(_n, -_f.dot(_n)).normalize();
+  }
+  R.stop = 0; R.stopW = 0; R.stopT = 0; R.stopOk = false;
+  R.psiT = R.psi; R.sig = sig0; R.phi = popped ? -Math.asin(clamp(_f.y, -1, 1)) : -Math.asin(clamp(_f.y, -1, 1)) * 0.9 - Math.atan2(R.v.y, Math.max(0.5, vh)) * 0.1; R.phi0 = R.phi;
   // Only redirect a genuine outward pipe-wall departure. A steep cliff,
   // bank or kicker must not inherit the pipe's return-to-wall correction.
   if (Math.abs(_n.x) > 0.62) {
@@ -3324,7 +3376,7 @@ function takeOff(popped) {
   }
   { const ps = R.psi, rx = Math.cos(ps), rz = -Math.sin(ps);   // leaving a bank or a pipe wall: start tilted like the snow you left
     R.roll = R.lean + Math.asin(clamp(_n.x * rx + _n.z * rz, -1, 1)); }
-  const launchFlip = AUTO.on ? AUTO.flip : IN.flipF - IN.flipB;
+  const launchFlip = AUTO.on ? AUTO.flip : IN.flipF - (R.stopHeld ? 0 : IN.flipB);
   R.airSw = !AUTO.on && R.sw;   // took off switch: left/right stay reversed in the air
   const launchSpin = AUTO.on ? AUTO.spin : (IN.left - IN.right) * (R.airSw ? -1 : 1);
   R.wSig = launchSpin * (popped ? 0.90 : 0.55);
@@ -3383,6 +3435,7 @@ function airRate(w, input, limit, angle, period, left, dt, coastK = 0.48, ahead 
   return coast + clamp((target - coast) * (1 - Math.exp(-11 * assist * dt)), -dw, dw);
 }
 function stepAir(dt) {
+  R.stopOk = false;
   R.airT += dt;
   const v = R.v, spd = v.length(); R.speed = spd;
   v.y -= G * dt;
@@ -3391,13 +3444,14 @@ function stepAir(dt) {
   // Arrows spin and change body shape; W/S drive flips.
   const A = AUTO.on;
   const spinIn = A ? AUTO.spin : (IN.left - IN.right) * (R.airSw ? -1 : 1);
-  const flipIn = A ? AUTO.flip : (IN.flipF - IN.flipB);   // W front flip · S back flip
+  if (!IN.flipB) R.stopHeld = false;
+  const flipIn = A ? AUTO.flip : (IN.flipF - (R.stopHeld ? 0 : IN.flipB));   // W front flip · S back flip
   const tuck = A ? AUTO.tuck : IN.down;                   // ↓ tuck: tighter, faster rotation
   const lay = !A && IN.up && !tuck ? 1 : 0;               // ↑ layout: stretched out and relaxed, slower and floatier
   R.layout += (lay - R.layout) * Math.min(1, dt * 5);
   R.layPeak = Math.max(R.layPeak || 0, R.layout);
   R.peak = Math.max(R.peak, v.y > 0 ? R.peak + v.y * dt : R.peak);   // how high you went
-  if (!A && IN.pop && R.airT < 0.2 && !R.popped) { v.y += 4.6; R.popped = true; }   // late pop: forgiving off a lip or roller
+  if (!A && IN.pop && R.airT < 0.2 && !R.popped) { v.y += 4.6; R.popped = true; R.stopHeld = false; }   // late pop: forgiving off a lip or roller
   R.tuck += ((tuck ? 1 : 0) - R.tuck) * Math.min(1, dt * 8);
   const limit = D2R * lerp(270 + 110 * R.tuck, 190, R.layout);
   if (Math.abs(R.wPhi) > 2) { R.flipT += dt; if (R.layout > 0.5) R.layFlipT += dt; }
@@ -3450,6 +3504,7 @@ function trickName(spinDeg, flips, flipSign, grabName, grabT, layout) {
   return n;
 }
 function land(g) {
+  if (R.stopHeld) R.stopOk = true;
   // Restore the ski-base frame before grading or handing off to a wipe.
   const offset = comOffset();
   R.p.sub(offset);
@@ -3636,9 +3691,9 @@ function laySkiTracks() {
     if (d < 0.45) continue;
     if (d < 4) {
       const rail = Math.abs(R.edge) * (1 - R.brk) * Math.min(1, R.speed / 12);   // a carved edge cuts a thin, deep trench
-      const deep = Math.min(1, R.powder * 0.86 + R.skid * 0.72 + R.scrub * 0.8 + rail * 0.75);
-      const w = 0.048 - 0.012 * rail + R.powder * 0.145 + R.skid * 0.19 + R.scrub * 0.21;
-      addTrackQuad(last, cur, w, w, 0.55 + deep * 0.35, deep);
+      const deep = Math.min(1, R.powder * 0.86 + R.skid * 0.72 * (1 - 0.85 * sstep(0, 1, R.stop)) + R.scrub * 0.8 + rail * 0.75);
+      const w = 0.048 - 0.012 * rail + R.powder * 0.145 + R.skid * 0.19 + R.scrub * 0.21 + sstep(0, 1, R.stop) * R.skid * 0.26;   // a hockey stop scrapes a ski-wide patch
+      addTrackQuad(last, cur, w, w, (0.55 + deep * 0.35) * (1 - 0.45 * sstep(0, 1, R.stop)), deep);
     }
     trackLast[s] = cur;
   }
@@ -3686,6 +3741,7 @@ function burst(p, v, n, power) {
 }
 let sprayAcc = 0;
 function emitRideFx(dt, n) {
+  const hs = sstep(0, 1, R.stop), hx = Math.sin(R.psi), hz = Math.cos(R.psi);
   const spd = R.speed;
   laySkiTracks();
   const speed = Math.min(1, spd / 16), powder = R.powder;
@@ -3703,19 +3759,19 @@ function emitRideFx(dt, n) {
   while (sprayAcc >= 1) {
     sprayAcc -= 1;
     const fine = Math.random() * rate < dust;
-    const cloud = fine || Math.random() < 0.16 + powder * 0.44 + roost * 0.22;
+    const cloud = fine || Math.random() < 0.16 + powder * 0.44 * (1 - 0.5 * hs) + roost * 0.22 * (1 - 0.7 * hs);
     const ski = kick > 0.2 && Math.random() < 0.85 ? side : (Math.random() < 0.5 ? -1 : 1);
-    const tail = 0.22 + Math.random() * 0.45;
+    const tail = (0.22 + Math.random() * 0.45) * (1 - hs), along = hs * (Math.random() - 0.5) * 1.7;   // sideways, the whole length of the ski throws snow
     const out = ski * (0.45 + Math.random() * (0.9 + kick * 5 + powder * 2));
     const up = fine ? 0.3 + Math.random() * 0.5
-      : 0.65 + Math.random() * (1 + kick * 3.4 + powder * 2.2);
-    const carry = 0.12 + Math.random() * 0.24;
-    emit(R.p.x + _tmp.x * ski * 0.14 - R.v.x * inv * tail, R.p.y + 0.12,
-      R.p.z + _tmp.z * ski * 0.14 - R.v.z * inv * tail,
+      : 0.65 + Math.random() * (1 + kick * 3.4 + powder * 2.2) * (1 - (cloud ? 0.62 : 0.12) * hs);
+    const carry = 0.12 + Math.random() * 0.24 + hs * (0.62 + Math.random() * 0.5);   // off a hockey stop it's flung ahead of him, down the hill
+    emit(R.p.x + hx * along + _tmp.x * ski * 0.14 - R.v.x * inv * tail, R.p.y + 0.12,
+      R.p.z + hz * along + _tmp.z * ski * 0.14 - R.v.z * inv * tail,
       R.v.x * carry + _tmp.x * out, up, R.v.z * carry + _tmp.z * out,
       cloud ? 0.7 + Math.random() * 0.55 + powder * 0.6 : 0.38 + Math.random() * 0.58,
-      cloud ? 0.28 + Math.random() * 0.38 + powder * 0.6 + roost * 0.45 : 0.07 + Math.random() * 0.19,
-      fine ? 0.11 : cloud ? 0.2 + powder * 0.1 + roost * 0.16 : 0.58 + kick * 0.18, cloud ? 1 : 0);
+      cloud ? 0.28 + Math.random() * 0.38 + powder * 0.6 + roost * 0.45 * (1 - 0.6 * hs) : 0.07 + Math.random() * 0.19,
+      fine ? 0.11 : cloud ? (0.2 + powder * 0.1 + roost * 0.16) * (1 - 0.4 * hs) : 0.58 + kick * 0.18, cloud ? 1 : 0);
   }
 }
 function updateParticles(dt) {
@@ -3799,7 +3855,8 @@ const renderPos = new V3();
 function updateCamera(dt) {
   const spd = R.speed;
   let dx = R.v.x, dz = R.v.z;
-  if (Math.hypot(dx, dz) < 2 || R.state === 'wipe') { dx = Math.sin(R.psi); dz = Math.cos(R.psi); }
+  if (R.stop > 0.02 && R.state === 'ride') { dx = Math.sin(R.stopDir); dz = Math.cos(R.stopDir); }   // the view keeps looking down your line while he's sideways
+  else if (Math.hypot(dx, dz) < 2 || R.state === 'wipe') { dx = Math.sin(R.psi); dz = Math.cos(R.psi); }
   _tmp.set(dx, 0, dz).normalize();
   const pace = sstep(7, 20, spd);   // the camera settles down when you're slow and only tightens up with real speed
   CAM.dir.lerp(_tmp, 1 - Math.exp(-dt * (R.state === 'air' ? 1.2 : lerp(1.1, 3, pace)))).normalize();
@@ -3828,7 +3885,7 @@ function updateCamera(dt) {
   if (CAM.snap) { CAM.pos.copy(des); CAM.snap = false; } else CAM.pos.lerp(des, 1 - Math.exp(-dt * k));
   const look = _tmp.copy(target).addScaledVector(CAM.dir, CAM.mode === 'orbit' ? 0 : 4.5 - 2 * CAM.air).add(_tmp2.set(0, -0.55, 0));
   camera.position.copy(CAM.pos); camera.lookAt(look);
-  CAM.roll = lerp(CAM.roll || 0, R.state === 'ride' && CAM.mode !== 'orbit' ? R.lean * 0.055 : 0, 1 - Math.exp(-dt * 3.5)); camera.rotateZ(CAM.roll);   // a hint of bank in the turns
+  CAM.roll = lerp(CAM.roll || 0, R.state === 'ride' && CAM.mode !== 'orbit' ? R.lean * 0.055 * (1 - 0.7 * R.stop) : 0, 1 - Math.exp(-dt * 3.5)); camera.rotateZ(CAM.roll);   // a hint of bank in the turns
   CAM.fov = lerp(CAM.fov, 60 + clamp(spd * 0.32, 0, 24), Math.min(1, dt * 2));
   if (Math.abs(camera.fov - CAM.fov) > 0.05) { camera.fov = CAM.fov; camera.updateProjectionMatrix(); }
 }
@@ -4062,7 +4119,7 @@ function mgWipe() {
   else if (MG.on === 'distance') { if (MG.flying) { MG.dist = Math.hypot(R.p.x - MG.lx, R.p.z - MG.lz); MG.crashed = true; mgFinish(); } else mgEnd('DNF', 'crashed on the in-run', 'Big Air'); }
 }
 const CONTROLS = [['← →', 'carve · in the air: spin'], ['↓', 'crouch for speed · in the air: tuck (faster flips)'], ['↑', 'in the air: layout — stretched and relaxed'],
-  ['Space', 'pop'], ['W · S', 'front flip · back flip'], ['E · Q', 'mute grab · japan grab'], ['D · A', 'safety grab · tail grab'], ['R · Esc', 'back to the top · menu']];
+  ['Space', 'pop'], ['S', 'hold on the snow: hockey stop · in the air: back flip'], ['W', 'in the air: front flip'], ['E · Q', 'mute grab · japan grab'], ['D · A', 'safety grab · tail grab'], ['R · Esc', 'back to the top · menu']];
 for (const id of ['ctlTitle', 'ctlPause']) $(id).innerHTML = CONTROLS.map(([k, d]) => `<div>${k.split(' ').map(t => /^[A-Za-z←→↑↓]+$|^Space$|^Shift$|^Esc$/.test(t) ? `<kbd>${t}</kbd>` : t).join(' ')}</div><div>${d}</div>`).join('');
 let ui = 'title', paused = false, toastT = 0;
 function toast(a, b) { $('toast').querySelector('.t1').textContent = a || ''; $('toast').querySelector('.t2').textContent = b || ''; $('toast').style.opacity = 1; toastT = 2.2; }
@@ -4260,7 +4317,7 @@ const skierInput = {
   crouch: 0, air: 0, airT: 0, left: 0, vary: 0.5, layout: 0, speedTuck: 0, handsUp: 0, tuck: 0, grab: null, gw: 0, tweak: 0,
   scrub: 0, flail: false, carve: 0, wedge: false, speed: 0, edge: 0,
   lean: 0, land: 0, load: 0, popped: false, spin: 0, switch: false,
-  skid: 0, powder: 0, slope: 0, fall: 0
+  skid: 0, powder: 0, slope: 0, fall: 0, stop: 0
 };
 function placeSkier(alpha) {
   renderPos.lerpVectors(R.prevP, R.p, alpha);
@@ -4274,16 +4331,17 @@ function placeSkier(alpha) {
   A.airT = airborne ? R.airT : 0;
   A.flail = R.state === 'wipe';
   A.speed = R.speed;
-  A.edge = R.edge;
-  A.carve = riding ? R.edge : 0;
+  A.stop = riding ? sstep(0, 1, R.stop) * R.stopSide : 0;
+  A.edge = lerp(R.edge, 0.72 * R.stopSide, Math.abs(A.stop) * sstep(0.5, 9, R.speed));
+  A.carve = riding ? A.edge : 0;
   A.lean = riding ? R.lean : airborne ? R.roll : 0;
   A.crouch = riding ? R.crouch : airborne ? (0.31 + 0.10 * R.tuck) * (1 - 0.8 * R.layout) : 0.43;
   A.land = riding ? R.land : 0;
   A.load = riding ? R.popLoad : 0;
   A.popped = airborne && !!R.popped;
   A.spin = airborne ? R.wSig : 0;
-  A.switch = riding && R.sw;
-  A.skid = R.skid;
+  A.switch = riding && R.sw && R.stop < 0.5;
+  A.skid = R.skid * (1 - 0.8 * Math.abs(A.stop));
   A.powder = R.powder;
   A.scrub = riding ? R.scrub : 0;
   A.wedge = riding && R.speed < 3;
@@ -4393,7 +4451,7 @@ function updateSpeedGauge() {
   el.querySelector('.v').textContent = `at the lip ${kmh(v)} · ideal ${kmh(w.ideal)} km/h`;
   const s3 = el.querySelector('.s3'), mk = el.querySelector('.mk');
   if (v < w.min) { s3.textContent = 'too slow · ↓ crouch for speed'; s3.style.color = '#ffd27a'; mk.style.borderTopColor = '#ffd27a'; }
-  else if (v > w.max) { s3.textContent = 'too fast · carve to scrub speed'; s3.style.color = '#ff8f7a'; mk.style.borderTopColor = '#ff8f7a'; }
+  else if (v > w.max) { s3.textContent = 'too fast · hockey stop to slow down'; s3.style.color = '#ff8f7a'; mk.style.borderTopColor = '#ff8f7a'; }
   else { s3.textContent = (Math.abs(v - w.ideal) < 0.12 * (w.max - w.min) ? 'perfect' : 'on speed') + ' · pop at the lip'; s3.style.color = '#8ff0b0'; mk.style.borderTopColor = '#8ff0b0'; }
   if (!SPD.shown) { el.style.opacity = 1; SPD.shown = true; }
 }
