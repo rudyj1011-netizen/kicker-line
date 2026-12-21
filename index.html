@@ -162,244 +162,207 @@ function mountainNoise(t, salt) {
   const u = a * a * a * (a * (a * 6 - 15) + 10);
   return lerp(h2(i, 0, salt), h2(i + 1, 0, salt), u) * 2 - 1;
 }
-function mountainSlope(t, salt) {
-  const i = Math.floor(t), a = t - i;
-  return 60 * a * a * (1 - a) * (1 - a) * (h2(i + 1, 0, salt) - h2(i, 0, salt));
+/* The trail planner. The run is a chain of stretches, each 130-560 m long and one of about twenty kinds (sweepers, snakes,
+   switchbacks, meadows, canyons, glades...). A kind can't come back until several others have passed, the mix leans
+   with the part of the mountain you're in, and every stretch draws its own bends, grade, width and timber - so
+   nothing lines up into a pattern. The chain is laid out once, a stretch at a time as you approach it, into one-metre
+   tables; after that every question about the trail is a table lookup, however far down you are. */
+const PLAN = [], PCOLS = ['cx', 'lean', 'w', 'pitch', 'bench', 'bank', 'mogul', 'wall', 'trees', 'shoulder', 'rim'];
+const PT = Object.fromEntries(PCOLS.map(c => [c, new Float64Array(16384)]));
+let planIdx = new Uint16Array(16384), planLen = 0;   // metres laid out so far
+const PSTATE = { x: 0, recent: [], used: {}, region: null, regionEnd: 0, nextJump: 480, nextCourse: 900, course: 0, side: 1, tempo: '', tempoN: 0 };
+const REGIONS = {   // what this part of the mountain is like: timber, and which stretches it favours
+  forest: { trees: 1, wall: 1, more: ['snake', 'sidehits', 'sweepers', 'switchbacks', 'catwalk'] },
+  alpine: { trees: 0.42, wall: 0.3, more: ['bowl', 'ridge', 'headwall', 'canyon', 'cliffs', 'sweepers'] },
+  meadows: { trees: 0.68, wall: 0.55, more: ['meadow', 'cruiser', 'rollers', 'split', 'ridge'] },
+  glades: { trees: 0.82, wall: 0.7, more: ['glade', 'split', 'moguls', 'terraces', 'gully'] },
+  gorge: { trees: 0.9, wall: 0.9, more: ['canyon', 'gully', 'dogleg', 'headwall', 'snake'] },
+};
+function knots(list) {   // smooth curve through [distance, value] points
+  return u => {
+    if (u <= list[0][0]) return list[0][1];
+    let i = 1; while (i < list.length && u > list[i][0]) i++;
+    if (i >= list.length) return list[list.length - 1][1];
+    const a = list[i - 1], b = list[i]; return lerp(a[1], b[1], sstep(a[0], b[0], u));
+  };
 }
+// Points at irregular spacing: step(i) metres apart, value(i)
+function scatter(L, R, lo, hi, value) { const out = []; let u = 0; for (let i = 0; u < L; i++) { out.push([u, value(i)]); u += lo + (hi - lo) * R(); } if (out.length > 1 && L - out[out.length - 1][0] < lo * 0.7) out.pop(); out.push([L, value(out.length)]); return out; }
+// Bends: how far across the hill the trail runs per metre down it. Mostly swings side to side, sometimes keeps going the same way.
+function bends(L, R, side, amp, lo, hi, keep = 0.2) { let s = side; return knots(scatter(L, R, lo, hi, () => { if (R() > keep) s = -s; return s * amp * (0.35 + 0.65 * R()); })); }
+const wobble = (R, base, dev, L, lo, hi) => knots(scatter(L, R, lo, hi, () => base + dev * (R() * 2 - 1)));
 
-// Long traverses crossed by smaller drainage channels. Keep the bends broad
-// enough for the existing skier and the autopilot's forward look-ahead.
-const valleyPhase = TAU * h2(0, 0, 201);
-// Switchback faces: every so often the run zig-zags across a steep face on a benched cat-track,
-// gladed timber between the legs. The track is gentle; cutting straight down the trees is steep.
-const ZL = 2400, zoneCache = new Map();
-// Jitter the boundaries, not just the contents. The inverse lookup remains O(1).
-const sectionStart = j => j <= 0 ? j * ZL : j * ZL + Math.round(680 * (h2(j, 0, 300) - 0.5));
-function sectionAt(z) {
-  const j = Math.floor(z / ZL);
-  return z < sectionStart(j) ? j - 1 : z >= sectionStart(j + 1) ? j + 1 : j;
-}
-function zoneOf(j) {
-  let Z = zoneCache.get(j);
-  if (Z !== undefined) return Z;
-  Z = null;
-  if (j >= 1 && h2(j, 0, 301) < 0.76) {
-    const start = sectionStart(j), span = sectionStart(j + 1) - start;
-    const a = start + 145 + 135 * h2(j, 0, 304);
-    // Leave enough room for even the longest distance course and its margins.
-    const room = Math.min(1040, span * 0.56 - (a - start), span - 1140 - (a - start));
-    const n = h2(j, 0, 302) < 0.16 ? 1 : Math.min(2 + Math.floor(8 * h2(j, 0, 303)), Math.max(2, Math.floor(room / 78)));
-    const len = Math.min(room, n === 1 ? 195 + 285 * h2(j, 0, 305) : n * (82 + 82 * h2(j, 0, 305)));
-    const sign = h2(j, 0, 306) < 0.5 ? -1 : 1;
-    const legs = [], weights = [];
-    let sum = 0;
-    for (let i = 0; i < n; i++) { const w = 0.57 + 0.98 * h2(j, i, 321); weights.push(w); sum += w; }
-    const amp = n === 1 ? 55 + 47 * h2(j, 0, 322) : Math.min(78, len / n * (0.39 + 0.28 * h2(j, 0, 322)));
-    let z = a, x = -sign * amp * 0.58;
-    for (let i = 0; i < n; i++) {
-      const end = i === n - 1 ? a + len : z + len * weights[i] / sum;
-      const target = sign * (i % 2 ? -1 : 1) * amp * (0.48 + 0.52 * h2(j, i, 323));
-      const round = 0.17 + 0.19 * h2(j, i, 324);
-      const reach = (end - z) * (1 - round) * (0.78 + 0.49 * h2(j, i, 325));
-      const next = x + clamp(target - x, -reach, reach);
-      legs.push({ z, end, x, next, round });
-      z = end; x = next;
-    }
-    Z = { a, b: a + len, legs, pitch: 22 + 12 * h2(j, 0, 307),
-      width: 6.3 + 7.2 * h2(j, 0, 308), density: 0.42 + 0.58 * h2(j, 0, 309) };
+// Each kind: weight, tempo, and a builder. Values left out fall back to the defaults in layStretch.
+const KINDS = {
+  cruiser: { w: 1.2, tempo: 'flow', make: (R, s) => { const L = 230 + 250 * R(); return { L, lean: bends(L, R, s, 0.42, 55, 130), w: wobble(R, 19, 6, L, 60, 140), pitch: wobble(R, 17, 4, L, 50, 120), bank: 1.2, side: 0.95,
+    pal: { kick: 5, lip: 2, knoll: 2, spine: 1, wave: 2, box: 0.6, whoops: 1 } }; } },
+  sweepers: { w: 1.2, tempo: 'flow', make: (R, s) => { const L = 320 + 240 * R(); return { L, lean: bends(L, R, s, 1.0, 95, 165, 0.05), w: wobble(R, 15, 4, L, 80, 160), pitch: wobble(R, 18, 4, L, 70, 140), bank: 3.4, bench: 0.45, side: 0.8,
+    pal: { wave: 4, lip: 2, knoll: 1, kick: 1 } }; } },
+  snake: { w: 1.1, tempo: 'tight', make: (R, s) => { const L = 200 + 170 * R(); return { L, lean: bends(L, R, s, 0.95, 32, 58, 0.04), w: wobble(R, 9.5, 1.4, L, 40, 90), pitch: wobble(R, 14, 3, L, 50, 100), bank: 3.8, bench: 0.35, wall: 1, trees: 1.2, shoulder: 1.2, side: 0.6,
+    pal: { wave: 3, whoops: 1.5, knoll: 0.6, none: 2 } }; } },
+  switchbacks: { w: 1.1, tempo: 'tight', make: (R, s) => {
+    const n = 2 + Math.floor(R() * 4), pts = [[0, 0]]; let u = 20, side = s;
+    for (let i = 0; i < n; i++) { const leg = 52 + 75 * R(), v = side * (0.85 + 0.45 * R()), turn = 26 + 14 * R(); pts.push([u + turn, v], [u + turn + leg, v]); u += turn + leg; side = -side; }
+    pts.push([u + 26, 0]); const L = u + 34;
+    return { L, lean: knots(pts), w: wobble(R, 11, 2, L, 60, 120), pitch: wobble(R, 20, 3, L, 80, 160), bench: 1, trees: 0.62, wall: 0.25, cuts: 1, slow: true, pal: { wave: 1.5, lip: 1, none: 4 } }; } },
+  catwalk: { w: 0.75, tempo: 'slow', make: (R, s) => { const L = 170 + 170 * R(), v = s * (0.95 + 0.3 * R()); return { L, lean: knots([[0, 0], [45, v], [L * 0.5, v * (0.65 + 0.3 * R())], [L - 45, v], [L, v * 0.3]]), w: wobble(R, 8.6, 0.8, L, 50, 100), pitch: wobble(R, 15, 2, L, 60, 120), bench: 1, trees: 0.9, slow: true, side: 0.5,
+    pal: { wave: 3, whoops: 1, none: 3 } }; } },
+  meadow: { w: 1.5, tempo: 'slow', make: (R, s) => { const L = 170 + 170 * R(); return { L, lean: bends(L, R, s, 0.3, 80, 150), w: wobble(R, 38, 9, L, 60, 120), pitch: wobble(R, 6.8, 1.3, L, 50, 110), trees: 0.35, wall: 0, shoulder: 0.35, side: 0.5, cabin: 0.65, lone: 3,
+    pal: { knoll: 3, island: 2, whoops: 1.5, spine: 1.5, lip: 1 } }; } },
+  headwall: { w: 0.8, tempo: 'fast', make: (R, s) => { const L = 190 + 90 * R(); return { L, lean: bends(L, R, s, 0.2, 80, 130), w: wobble(R, 25, 6, L, 60, 120), pitch: knots([[0, 14], [35, 11], [62, 33 + 3 * R()], [L - 65, 31], [L, 13]]), mogul: 0.25, trees: 0.7, pal: { none: 3, knoll: 1, shelf: 1.5, lip: 1 } }; } },
+  moguls: { w: 0.6, tempo: 'tight', make: (R, s) => { const L = 150 + 90 * R(); return { L, lean: bends(L, R, s, 0.2, 70, 120), w: wobble(R, 21, 4, L, 60, 120), pitch: wobble(R, 24, 2, L, 60, 100), mogul: 2.1, pal: { none: 6, shelf: 1 } }; } },
+  rollers: { w: 1.0, tempo: 'flow', make: (R, s) => { const L = 230 + 150 * R(), p = []; let u = 0, hi = false; while (u < L) { p.push([u, hi ? 24 + 5 * R() : 6 + 5 * R()]); u += 18 + 24 * R(); hi = !hi; } p.push([L, 15]);
+    return { L, lean: bends(L, R, s, 0.32, 70, 140), w: wobble(R, 17, 4, L, 60, 120), pitch: knots(p), bank: 1.5, side: 0.9, pal: { none: 3, wave: 2, whoops: 1, spine: 1 } }; } },
+  terraces: { w: 0.8, tempo: 'flow', make: (R, s) => { const p = [[0, 14]]; let u = 25; const n = 3 + Math.floor(R() * 3); for (let i = 0; i < n; i++) { const flat = 28 + 26 * R(), drop = 20 + 24 * R(); p.push([u, 6 + 3 * R()], [u + flat, 7], [u + flat + 7, 30 + 5 * R()], [u + flat + 7 + drop, 28]); u += flat + drop + 26; } p.push([u + 10, 14]); const L = u + 20;
+    return { L, lean: bends(L, R, s, 0.26, 80, 140), w: wobble(R, 20, 5, L, 60, 120), pitch: knots(p), side: 0.7, pal: { none: 3, shelf: 1.5, wave: 1.5, island: 1 } }; } },
+  bowl: { w: 0.9, tempo: 'fast', make: (R, s) => { const L = 220 + 170 * R(); return { L, lean: bends(L, R, s, 0.38, 110, 190), w: wobble(R, 47, 7, L, 80, 150), pitch: knots([[0, 14], [40, 25 + 4 * R()], [L * 0.55, 22], [L, 12]]), trees: 0.12, wall: 0, shoulder: 1.7, lone: 1.4, rocks: 1,
+    pal: { lip: 3, shelf: 2.5, spine: 2, knoll: 1.5, wave: 2, kick: 2 } }; } },
+  gully: { w: 1.0, tempo: 'flow', make: (R, s) => { const L = 200 + 190 * R(); return { L, lean: bends(L, R, s, 0.55, 45, 90, 0.1), w: wobble(R, 9.5, 1.5, L, 50, 100), pitch: wobble(R, 16, 3, L, 50, 100), shoulder: 2.6, side: 0.4, bank: 2.6, trees: 0.8, wall: 0.2, clear: 7,
+    pal: { wave: 5, lip: 1.5, none: 1 } }; } },
+  canyon: { w: 0.75, tempo: 'fast', make: (R, s) => { const L = 170 + 150 * R(); return { L, lean: bends(L, R, s, 0.62, 45, 85, 0.1), w: wobble(R, 10.5, 1.8, L, 40, 80), pitch: wobble(R, 19, 4, L, 50, 90), rim: 9 + 8 * R(), bank: 2.4, trees: 0.7, wall: 0.3, clear: 9, pal: { none: 3, wave: 1, whoops: 1, knoll: 1 } }; } },
+  ridge: { w: 0.8, tempo: 'flow', make: (R, s) => { const L = 200 + 160 * R(); return { L, lean: bends(L, R, s, 0.5, 60, 120), w: wobble(R, 13, 2.5, L, 60, 120), pitch: wobble(R, 14, 3, L, 50, 110), shoulder: -1.3, trees: 0.3, wall: 0, rocks: 0.6, pal: { knoll: 2, spine: 1.5, lip: 1, none: 1 } }; } },
+  glade: { w: 1.1, tempo: 'tight', make: (R, s) => { const L = 230 + 170 * R(); return { L, lean: bends(L, R, s, 0.34, 60, 120), w: wobble(R, 27, 4, L, 70, 140), pitch: wobble(R, 15.5, 3, L, 60, 110), trees: 1.1, wall: 0.7, groves: 1, pal: { none: 1 } }; } },
+  split: { w: 0.9, tempo: 'flow', make: (R, s) => { const L = 270 + 130 * R(); return { L, lean: bends(L, R, s, 0.32, 90, 160), w: knots([[0, 17], [55, 33], [L - 60, 33], [L, 17]]), pitch: wobble(R, 16, 4, L, 60, 120), trees: 1, fork: 1, pal: { none: 1 } }; } },
+  sidehits: { w: 1.3, tempo: 'flow', make: (R, s) => { const L = 230 + 200 * R(); return { L, lean: bends(L, R, s, 0.5, 60, 110, 0.1), w: wobble(R, 12.5, 1.6, L, 60, 120), pitch: wobble(R, 17, 3, L, 60, 110), bank: 2, wall: 0.55, hits: 1, side: 0.9, pal: { none: 1 } }; } },
+  dogleg: { w: 0.8, tempo: 'fast', make: (R, s) => { const a = 70 + 70 * R(), v = s * (0.95 + 0.3 * R()), run = 60 + 60 * R(), L = a + run + 100; return { L, lean: knots([[0, 0], [a, -v * 0.08], [a + 34, v], [a + 34 + run, v * 0.85], [L - 12, -v * 0.15], [L, 0]]), w: wobble(R, 14.5, 3, L, 60, 120), pitch: knots([[0, 14], [a * 0.5, 23], [a + 20, 15], [L, 17]]), bank: 3.8, bench: 0.6, pal: { wave: 3, lip: 1, none: 1 } }; } },
+  cliffs: { w: 0.45, tempo: 'fast', make: (R, s) => { const L = 190 + 60 * R(); return { L, lean: () => 0, w: wobble(R, 22, 3, L, 60, 120), pitch: wobble(R, 19, 2, L, 60, 110), trees: 0.6, rocks: 1.2, cliff: 1, pal: { none: 1 } }; } },
+};
+const COURSES = ['slalom', 'distance', 'pipe'];
+const PDEF = { bank: 0, bench: 0, mogul: 0.12, wall: 0.55, trees: 1, shoulder: 1, rim: 0 };
+function layStretch() {
+  const i = PLAN.length, a = planLen, S = PSTATE, R = rng(hashStr('stretch' + i) ^ SEED);
+  if (a >= S.regionEnd) {
+    const names = Object.keys(REGIONS).filter(n => n !== S.region); S.region = i === 0 ? 'forest' : names[Math.floor(R() * names.length)];
+    S.regionEnd = a + 1500 + 1500 * R();
   }
-  zoneCache.set(j, Z);
-  return Z;
-}
-function zoneEnv(z) { const Z = zoneOf(sectionAt(z)); return Z ? sstep(Z.a - 90, Z.a, z) * (1 - sstep(Z.b, Z.b + 90, z)) : 0; }
-function zigzag(z) {
-  const Z = zoneOf(sectionAt(z));
-  if (!Z || z <= Z.a - 90 || z >= Z.b + 90) return 0;
-  const legs = Z.legs;
-  if (z < Z.a) return legs[0].x * sstep(Z.a - 90, Z.a, z);
-  if (z >= Z.b) return legs[legs.length - 1].next * (1 - sstep(Z.b, Z.b + 90, z));
-  let i = 0;
-  while (i + 1 < legs.length && z > legs[i].end) i++;
-  const l = legs[i], t = (z - l.z) / (l.end - l.z), r = l.round;
-  // Linear traverse with a zero-slope quadratic transition at each turn.
-  const q = t < r ? t * t / (2 * r) : t > 1 - r ? 1 - r - (1 - t) * (1 - t) / (2 * r) : t - r / 2;
-  return lerp(l.x, l.next, q / (1 - r));
-}
-const courseCache = new Map();
-function courseOf(j) {
-  let C = courseCache.get(j);
-  if (C !== undefined) return C;
-  C = null;
-  if (j >= 0 && h2(j, 0, 311) < 0.94) {
-    // Shuffle each group of three, so every discipline gets regular appearances.
-    const group = Math.floor(j / 3);
-    const order = (j % 3 + Math.floor(3 * h2(group, 0, 312))) % 3;
-    const type = ['slalom', 'pipe', 'distance'][order];
-    const big = type === 'distance', pipe = type === 'pipe';
-    const len = big ? 760 : Math.round((pipe ? 210 : 280) + (pipe ? 75 : 105) * h2(j, 0, 313));
-    const start = sectionStart(j), end = sectionStart(j + 1), Z = zoneOf(j);
-    const first = j === 0 ? 620 : Z ? Z.b + 225 : start + 310;
-    const last = end - len - 155;
-    const c = Math.round(lerp(first, Math.max(first, last), h2(j, 0, 314)));
-    C = { type, c, len, pitch: big ? 24 : pipe ? 15 + 2 * h2(j, 0, 315) : 15 + 5 * h2(j, 0, 315),
-      w: big ? 27 : pipe ? 21 : 13 };
-    if (pipe || big) C.x = Math.round((cxRaw(c) + cxRaw(c + len)) / 2);
-    if (big) { C.ramp = c + 185; C.size = 2; }
+  const reg = REGIONS[S.region];
+  const side = Math.abs(S.x) > 260 ? -Math.sign(S.x) : R() < 0.5 ? -1 : 1;   // drift back toward the middle of the range now and then
+  let kind, d;
+  if (i === 0) {   // out of the gate: a small jump, then the first bends
+    kind = 'opening';
+    d = { L: 330, lean: knots([[0, 0], [205, 0], [245, 0.45], [290, -0.4], [330, 0.1]]), w: knots([[0, 17], [40, 23], [190, 23], [330, 15]]), pitch: knots([[0, 5], [48, 19], [240, 19], [330, 14]]), bank: 1.5, spur: { z: 62, len: 105, intro: true, width: 23, pitch: 19 }, pal: { none: 1 } };
+  } else if (a > S.nextCourse) {
+    const type = COURSES[S.course++ % 3]; kind = 'course';
+    const len = type === 'distance' ? 760 : type === 'pipe' ? 220 + 75 * R() | 0 : 270 + 120 * R() | 0, c0 = 150, w = type === 'distance' ? 27 : type === 'pipe' ? 21 : 13, p = type === 'distance' ? 24 : 15 + 3 * R(), L = c0 + len + 120;
+    const big = u => { const r = c0 + 185; return lerp(lerp(28, 24, sstep(r - 50, r - 12, u)), 37, sstep(r + 40, r + 80, u) * (1 - sstep(r + 400, r + 480, u))); };
+    d = { L, lean: type === 'slalom' ? bends(L, R, side, 0.3, 90, 150) : () => 0, w: knots([[0, 17], [70, w], [L - 60, w], [L, 16]]), pitch: type === 'distance' ? u => lerp(14, big(u), sstep(40, 130, u) * (1 - sstep(L - 100, L, u))) : knots([[0, 13], [90, p], [L, p]]), wall: 0.4, mogul: 0, pal: { none: 1 },
+      course: { type, c: a + c0, len, pitch: p, w } };
+    if (type === 'distance') { d.course.ramp = a + c0 + 185; d.course.size = 2; }
+    S.nextCourse = a + L + 2300 + 1500 * R(); S.nextJump = Math.max(S.nextJump, a + L + 250);
+  } else if (a > S.nextJump) {
+    kind = 'jump'; const w = 29 + 9 * R(), p = 16 + 4 * R(), L = 105 + 210 + 90;
+    d = { L, lean: () => 0, w: knots([[0, 17], [85, w], [L - 60, w], [L, 17]]), pitch: knots([[0, 14], [70, p], [L, p]]), mogul: 0, spur: { z: a + 105, len: 210, intro: false, width: w, pitch: p }, pal: { none: 1 } };
+    S.nextJump = a + L + 800 + 900 * R();
+  } else {
+    const names = Object.keys(KINDS); let sum = 0;
+    const odds = names.map(n => {
+      const K = KINDS[n], ago = a + 2000 - (S.used[n] ?? 0);
+      let o = S.recent.includes(n) ? 0 : K.w * Math.min(6, (ago / 4600) ** 2.4);
+      if (reg.more.includes(n)) o *= 2.3;
+      if (K.tempo === S.tempo) o *= S.tempoN > 1 ? 0 : 0.35;   // fast after slow, tight after open
+      if (i < 4 && (n === 'cliffs' || n === 'headwall')) o = 0;
+      sum += o; return o;
+    });
+    let r = R() * sum, q = 0; while (q < names.length - 1 && (r -= odds[q]) > 0) q++;
+    kind = names[q]; d = KINDS[kind].make(R, side);
+    S.tempoN = KINDS[kind].tempo === S.tempo ? S.tempoN + 1 : 1; S.tempo = KINDS[kind].tempo;
+    S.recent.push(kind); if (S.recent.length > 5) S.recent.shift(); S.used[kind] = a;
   }
-  courseCache.set(j, C);
-  return C;
-}
-function courseEnv(z) { const C = courseOf(sectionAt(z)); return C ? sstep(C.c - 95, C.c - 12, z) * (1 - sstep(C.c + C.len + 12, C.c + C.len + 95, z)) : 0; }
-function cxRaw(z) {
-  // Independent valley, drainage and technical scales. Quiet stretches
-  // suppress the short bends rather than abruptly changing their frequency.
-  const flow = mountainNoise(z / 310 + 0.27, 203);
-  const bends = 0.12 + 0.88 * sstep(-0.59, 0.36, flow);
-  const detail = sstep(-0.45, 0.68, mountainNoise(z / 165 + 0.71, 204));
-  const valley = 39 * Math.sin(z / 278 + valleyPhase)
-    + 23 * mountainNoise(z / 265 + 0.37, 202);
-  const turns = 20 * Math.sin(z / 103 + 2.1)
-    + 12 * mountainNoise(z / 108 + 0.23, 205)
-    + detail * (6.8 * Math.sin(z / 36 + 1.3) + 4.5 * mountainNoise(z / 56, 206));
-  const opening = (1 - sstep(260, 405, z)) * sstep(-12, 32, z);
-  const ze = zoneEnv(z);
-  return zigzag(z) + valley + (1 - 0.72 * ze) * bends * turns
-    + opening * (9 * Math.sin(z / 41 + 0.4) + 5 * Math.sin(z / 24 - 0.7));
-}
-
-// Plan jump corridors from section geometry alone, never from generated
-// features. Safe to query from cx, W and pitchBase before segment generation.
-const spurCache = new Map();
-function spurPlans(j) {
-  if (spurCache.has(j)) return spurCache.get(j);
-  const plans = [];
-  if (j >= 0) {
-    const start = sectionStart(j), end = sectionStart(j + 1);
-    const Z = zoneOf(j), C = courseOf(j);
-    const add = (z, intro, salt) => {
-      const len = intro ? 105 : 210;
-      plans.push({ z, len, intro, x: cxRaw(z + (intro ? 25 : 56)),
-        width: intro ? 23 : 29 + 9 * h2(j, salt, 343),
-        pitch: intro ? 19 : 16 + 4 * h2(j, salt, 344) });
-    };
-    if (j === 0) add(62, true, 0);
-    // Carve free intervals around the full course/bench transition ranges.
-    let lo = j === 0 ? 390 : start + 15;
-    const free = [];
-    for (const b of [Z && [Z.a - 100, Z.b + 100], C && [C.c - 145, C.c + C.len + 145]]) {
-      if (!b) continue;
-      if (b[0] > lo) free.push([lo, b[0]]);
-      lo = Math.max(lo, b[1]);
-    }
-    if (end - 15 > lo) free.push([lo, end - 15]);
-    let salt = 0;
-    for (const [a, b] of free) {
-      const room = b - a;
-      if (room < 430) continue;
-      const count = 1 + Math.floor((room - 430) / 1230);
-      for (let i = 0; i < count; i++) {
-        const cell = room / count;
-        const z = Math.round(a + i * cell + 110 + (cell - 430) * (0.18 + 0.64 * h2(j, ++salt, 342)));
-        add(z, false, salt);
-      }
-    }
+  const drift = kind === 'jump' || kind === 'course' || !i ? 0 : clamp(-S.x / 1400, -0.22, 0.22);   // a gentle pull back to the middle of the range
+  const L = Math.round(d.L), P = { i, kind, a, b: a + L, region: S.region, spur: d.spur || null, course: d.course || null, pal: d.pal, sides: [], feats: [], cliffs: [], slow: !!d.slow, lone: d.lone || 1, clear: d.clear || 0, lift: null };
+  while (a + L + 2 >= PT.cx.length) { for (const c of PCOLS) { const n = new Float64Array(PT[c].length * 2); n.set(PT[c]); PT[c] = n; } const n = new Uint16Array(planIdx.length * 2); n.set(planIdx); planIdx = n; }
+  // lay it into the tables, easing out of whatever the last stretch was doing
+  const last = Math.max(0, a - 1), from = Object.fromEntries(PCOLS.map(c => [c, PT[c][last]])); from.w /= Math.hypot(1, from.lean);
+  const val = (c, u) => { const v = d[c] ?? PDEF[c]; let n = typeof v === 'function' ? v(u) : v; if (i) { if (c === 'lean') n += drift; if (c === 'trees') n *= reg.trees; if (c === 'wall') n *= reg.wall; } return n; };
+  for (let u = 0; u < L; u++) {
+    const z = a + u; planIdx[z] = i;
+    for (const c of PCOLS) if (c !== 'cx' && c !== 'bank') PT[c][z] = i ? lerp(from[c], val(c, u), sstep(0, c === 'pitch' ? 38 : c === 'trees' || c === 'wall' ? 60 : 48, u)) : val(c, u);
+    PT.w[z] = Math.max(8, PT.w[z]);
+    if (z) { S.x += (PT.lean[z] + PT.lean[z - 1]) / 2; }
+    PT.cx[z] = S.x;
+    // bends are banked: the outside edge is built up in proportion to how tight they are
+    PT.bank[z] = lerp(from.bank, clamp(-(z ? PT.lean[z] - PT.lean[Math.max(0, z - 1)] : 0) * val('bank', u), -0.2, 0.2), i ? sstep(0, 30, u) : 1);
   }
-  spurCache.set(j, plans);
-  return plans;
+  for (let z = a; z < a + L; z++) PT.w[z] *= Math.hypot(1, PT.lean[z]);   // widths are square to the trail; the table holds them across the hill
+  planLen = a + L; PT.cx[planLen] = S.x + PT.lean[planLen - 1]; PLAN.push(P);
+  if (P.spur) P.spur.x = PT.cx[P.spur.z + 30];
+  if (P.course && P.course.type !== 'slalom') P.course.x = PT.cx[P.course.c];
+  dress(P, d, R, reg);
 }
-function spurAt(z) {
-  const plans = spurPlans(sectionAt(z));
-  for (let i = 0; i < plans.length; i++) {
-    const P = plans[i];
-    if (z >= P.z - (P.intro ? 48 : 105) && z <= P.z + P.len + (P.intro ? 65 : 105)) return P;
+// Things a stretch owns outright: side trails, forks, groves, planned side hits, cliffs, a cabin, a chairlift
+function dress(P, d, R, reg) {
+  const L = P.b - P.a, C = u => PT.cx[clamp(Math.round(P.a + u), 0, planLen - 1)], w = u => PT.w[clamp(Math.round(P.a + u), 0, planLen - 1)], add = f => P.feats.push(f);
+  let s0 = R() < 0.5 ? -1 : 1;
+  if (d.side && P.i > 0 && L > 180) for (let q = 0; q < 2; q++) {   // paths off into the woods that swing back out further down, sometimes one each side
+    const s = q ? -s0 : s0; if (R() > (q ? d.side * 0.35 : d.side)) continue;
+    const z0 = P.a + 18 + 30 * R(), z1 = P.b - 12 - 25 * R(), out = 13 + 15 * R(), ph = R() * TAU, k = 0.05 + 0.035 * R(), hw = 2.6 + 0.9 * R(), xs = [], n = Math.ceil(z1 - z0);
+    for (let u = 0; u <= n; u++) { const e = sstep(0, 48, u) * (1 - sstep(n - 48, n, u)), off = w(z0 - P.a + u), wide = lerp(w(z0 - P.a), w(z1 - P.a), u / n); xs.push(PT.cx[Math.min(planLen - 1, Math.round(z0) + u)] + s * lerp(off - 3, Math.max(off, wide) + out + (3.4 * Math.sin(u * k + ph) + 1.6 * Math.sin(u * k * 2.3)), e)); }
+    for (let pass = 0; pass < 3; pass++) for (let u = 4; u < xs.length - 4; u++) xs[u] = (xs[u - 4] + xs[u - 2] + xs[u] + xs[u + 2] + xs[u + 4]) / 5;
+    P.sides.push({ z0: Math.round(z0), z1: Math.round(z0) + xs.length - 1, side: s, hw, xs, whoop: R() * 0.32 });
+    for (let u = 60; u < n - 60; u += 42 + 40 * R()) if (R() < 0.75) add({ type: 'lip', z0: z0 + u, x: xs[Math.round(u + 9)], len: 27, hw: hw + 1.3, H: 0.8 + 0.7 * R(), rise: 7 + 2 * R(), lee: 3.2, tail: 11, cut: 0.2, skew: 0, drift: (xs[Math.round(u + 14)] - xs[Math.round(u + 4)]) / 10 });
   }
-  return null;
-}
-function spurEnv(P, z) {
-  return sstep(P.z - (P.intro ? 48 : 105), P.z - 12, z)
-    * (1 - sstep(P.z + P.len, P.z + P.len + (P.intro ? 65 : 105), z));
-}
-// A halfpipe is cut dead straight down the fall line (and lines up with the terrain grid, so its walls render clean).
-function cx(z) {
-  const P = spurAt(z);
-  if (P) {
-    const e = spurEnv(P, z);
-    return e >= 1 ? P.x : lerp(cxRaw(z), P.x, e);
+  if (d.cuts) {   // switchbacks: straight-line shortcuts down through the trees between the legs
+    let from = 30;
+    for (let q = 0; q < 2; q++) { const u0 = from + (L * 0.25) * R(), u1 = Math.min(L - 15, u0 + 110 + 120 * R()); if (R() < 0.75 && u1 - u0 > 90) { const xs = [], n = Math.round(u1 - u0), xa = C(u0), xb = C(u1), ph = R() * TAU; for (let u = 0; u <= n; u++) xs.push(lerp(xa, xb, sstep(0, 1, u / n) * 0.6 + 0.4 * u / n) + 3 * Math.sin(u * 0.06 + ph) * Math.sin(Math.PI * u / n)); P.sides.push({ z0: Math.round(P.a + u0), z1: Math.round(P.a + u0) + n, side: 0, hw: 2.8, xs, whoop: 0.12 }); from = u1 + 12; } }
   }
-  const C = courseOf(sectionAt(z));
-  if (!C || C.x === undefined) return cxRaw(z);
-  const e = sstep(C.c - 140, C.c - 22, z) * (1 - sstep(C.c + C.len + 15, C.c + C.len + 140, z));
-  return e >= 1 ? C.x : e > 0 ? lerp(cxRaw(z), C.x, e) : cxRaw(z);
+  if (d.fork) {   // the trail divides around a long wooded island; one arm gets the hits
+    const len = L - 150, hw = 9 + 5 * R(), zc = 75 + len / 2, off = (R() * 2 - 1) * 4, s = R() < 0.5 ? -1 : 1;
+    add({ type: 'island', z0: P.a + 75, len, x: C(zc) + off, hw, H: 1.2 + R(), follow: off });
+    for (let u = 105; u < L - 125; u += 46 + 26 * R()) { const kind = R(); if (kind < 0.45) add({ type: 'whoops', z0: P.a + u, len: 34, x: C(u + 17) + s * (hw + 12), hw: 6, H: 0.55 + 0.4 * R(), n: 3 }); else add({ type: 'lip', z0: P.a + u, x: C(u + 9) + s * (hw + 11), len: 32, hw: 6, H: 1.2 + 0.8 * R(), rise: 9, lee: 3, tail: 14, cut: 0.5, skew: 0, drift: 0 }); }
+  }
+  if (d.groves) for (let u = 40, s = 1; u < L - 55; u += 24 + 20 * R(), s = -s) {   // clumps of timber standing in the trail itself
+    const len = 16 + 26 * R(), hw = 2.6 + 3.2 * R(), x = s * (2 + R() * (w(u) - 12)) * (R() < 0.8 ? 1 : 0.2);
+    add({ type: 'island', z0: P.a + u, len, x: C(u + len / 2) + x, hw, H: 0.3 + 0.5 * R() });
+  }
+  if (d.hits) for (let u = 26, s = R() < 0.5 ? -1 : 1; u < L - 40; u += 30 + 22 * R()) {   // side-hit alley: one bank after the other
+    sideHit(P, u, s, R); s = R() < 0.75 ? -s : s;
+  }
+  if (d.cliff) for (let u = 60; u < L - 85; u += 200) { const f = { z: Math.ceil(P.a + u), H: 2.2 + 3.6 * R() }; P.cliffs.push(f); add({ type: 'cliff', z0: f.z, len: 75, H: f.H }); }
+  if (d.rocks) for (let n = Math.round(d.rocks * L / 55); n > 0; n--) { const u = R() * L, s = R() < 0.5 ? -1 : 1; add({ type: 'boulders', z0: P.a + u, len: 6, x: C(u) + s * (w(u) + 6 + 22 * R()), n: 2 + Math.floor(R() * 4), size: 0.8 + 1.8 * R() }); }
+  if (d.cabin && R() < d.cabin) { const u = 60 + R() * (L - 110), s = R() < 0.5 ? -1 : 1; add({ type: 'cabin', z0: P.a + u - 6, len: 12, x: C(u) + s * (w(u) + 11), side: s, turn: (R() - 0.5) * 0.7 }); }
+  if (P.i > 2 && !P.course && L > 210 && R() < 0.16) { const u = R() * L; P.lift = { x: C(L / 2) + (R() * 2 - 1) * 45 }; }
+}
+function sideHit(P, u, s, R) {
+  const at = z => Math.min(planLen - 1, Math.round(P.a + z)), r = R(), x = PT.cx[at(u + 10)] + s * (PT.w[at(u + 10)] - 1.2);
+  if (r < 0.5) P.feats.push({ type: 'wave', z0: P.a + u, len: 24 + 8 * R(), side: s, H: 1.5 + 1.1 * R(), x });
+  else if (r < 0.85) P.feats.push({ type: 'lip', z0: P.a + u, x, len: 31, hw: 4.6 + 1.6 * R(), H: 1.3 + 1.1 * R(), rise: 8 + 3 * R(), lee: 2.8, tail: 13, cut: 0.45, skew: -s * 1.2, drift: PT.lean[at(u + 10)] - s * 0.16 });
+  else P.feats.push({ type: 'whoops', z0: P.a + u, len: 30, x: x - s * 2, hw: 4.5, H: 0.7 + 0.3 * R(), n: 3 });
+}
+function layTo(z) { while (planLen < z + 3) layStretch(); }
+function planGet(c, z) { if (z <= 0) return PT[c][0]; const i = Math.floor(z); if (i + 1 >= planLen) layTo(i + 1); const t = PT[c]; return t[i] + (t[i + 1] - t[i]) * (z - i); }
+function sectionAt(z) { if (z <= 0) return 0; const i = Math.floor(z); if (i >= planLen) layTo(i); return planIdx[i]; }
+function planAt(z) { layTo(Math.max(0, z)); return PLAN[sectionAt(z)]; }
+const benchAt = z => z <= 0 ? 0 : planGet('bench', z);
+function zoneOf(j) { const P = PLAN[j]; return P && P.slow ? P : null; }
+function zoneEnv(z) { return z > 0 && planAt(z).slow ? benchAt(z) : 0; }   // tight benched trail: the autopilot takes these slowly
+function courseOf(j) { const P = PLAN[j]; return P ? P.course : null; }
+function courseEnv(z) { const C = z > 0 ? planAt(z).course : null; return C ? sstep(C.c - 95, C.c - 12, z) * (1 - sstep(C.c + C.len + 12, C.c + C.len + 95, z)) : 0; }
+function spurAt(z) { const P = z > 0 ? planAt(z).spur : null; return P && z >= P.z - (P.intro ? 48 : 105) && z <= P.z + P.len + (P.intro ? 65 : 105) ? P : null; }
+function spurEnv(P, z) { return sstep(P.z - (P.intro ? 48 : 105), P.z - 12, z) * (1 - sstep(P.z + P.len, P.z + P.len + (P.intro ? 65 : 90), z)); }
+// The side path under row z (there is rarely more than one): its middle, its half width and how much of it there is
+const _side = { x: 0, hw: 0, k: 0, whoop: 0 };
+function sidesAt(z, x, out = _side) {   // the one nearest x
+  out.k = 0; if (z <= 0) return out;
+  let best = 1e9; const S = planAt(z).sides;
+  for (let i = 0; i < S.length; i++) {
+    const s = S[i]; if (z < s.z0 || z >= s.z1) continue;
+    const u = z - s.z0, j = Math.floor(u), c = s.xs[j] + (s.xs[j + 1] - s.xs[j]) * (u - j), d = Math.abs(x - c);
+    if (d < best) { best = d; out.x = c; out.hw = s.hw; out.k = Math.min(1, u / 14, (s.z1 - z) / 14); out.whoop = s.whoop; }
+  }
+  return out;
+}
+function cx(z) {   // cubic through the metre marks, so the line and its direction are both smooth
+  if (z <= 0) return 0;
+  const i = Math.floor(z); if (i + 1 >= planLen) layTo(i + 1);
+  const t = z - i, a = PT.cx[i], b = PT.cx[i + 1], m = PT.lean[i], n = PT.lean[i + 1], e = b - a;
+  return a + t * (m + t * ((3 * e - 2 * m - n) + t * (m + n - 2 * e)));
 }
 const cxd = z => (cx(z + 0.25) - cx(z - 0.25)) * 2;
-
-// Broad mountain characters: bowls, gullies, cruisers and wooded shoulders.
-// Interpolate across boundaries so the run edges and pitch never jump.
-const districtCache = new Map();
-function district(j) {
-  let d = districtCache.get(j);
-  if (!d) {
-    const kind = Math.floor(4 * h2(j, 0, 331));
-    d = { width: [16, -10, 5, -5][kind], grade: [-2, 4, -4, 2][kind],
-      rolls: [0.92, 1.25, 0.48, 1.12][kind] };
-    districtCache.set(j, d);
-  }
-  return d;
-}
-function districtValue(z, key) {
-  const t = z / 465, j = Math.floor(t);
-  return lerp(district(j)[key], district(j + 1)[key], sstep(0.12, 0.88, t - j));
-}
 // W is the HALF width.
-function W(z) { return Math.max(8, W0(z)); }   // never narrower than 8 m of rideable snow
-function W0(z) {
-  const basin = mountainNoise(z / 216 + 0.28, 211);
-  const throat = mountainNoise(z / 91 + 0.73, 212);
-  const a = sstep(-0.73, 0.76, basin * 0.86 + throat * 0.47);
-  const w = 5.6 + 36 * a + 2.5 * mountainNoise(z / 57 + 0.16, 213);
-  let base = lerp(17, clamp(w + districtValue(z, 'width'), 4.5, 56), sstep(0, 74, z));
-  const P = spurAt(z);
-  if (P) base = lerp(base, Math.max(base, P.width), spurEnv(P, z));
-  const ce = courseEnv(z);
-  if (ce > 0) base = lerp(base, Math.max(base, courseOf(sectionAt(z)).w), ce);
-  const ze = zoneEnv(z);
-  if (ze <= 0) return base;
-  const Z = zoneOf(sectionAt(z));
-  const sl = (zigzag(z + 0.25) - zigzag(z - 0.25)) * 2;
-  const clearing = (1 - Z.density) * 11 * sstep(-0.3, 0.7, mountainNoise(z / 43, 332));
-  const bench = Math.max(4.8, Z.width + clearing + 2.2 * mountainNoise(z / 79, 333));
-  return lerp(base, bench * Math.sqrt(1 + sl * sl), ze);
-}
+function W(z) { return z <= 0 ? 17 : planGet('w', z); }
+function pitchBase(z) { return z <= 0 ? 5 * sstep(-24, 0, z) : planGet('pitch', z); }
 
-function pitchBase(z) {
-  if (z <= 0) return 5 * sstep(-24, 0, z);
-  // Broad-scale grade, independent shorter rolls, then an irregular headwall
-  // or bench. Each transition has its own approach and run-out distance.
-  const grade = 18.3 + 6.1 * mountainNoise(z / 269 + 0.43, 221)
-    + 4.4 * mountainNoise(z / 106 + 0.19, 222)
-    + 2.1 * mountainNoise(z / 43 + 0.61, 223);
-  const k = Math.floor(z / 158), u = z - k * 158;
-  const a = 13 + 31 * h2(k, 0, 224);
-  const rise = 13 + 20 * h2(k, 0, 225);
-  const face = 10 + 24 * h2(k, 0, 226);
-  const out = 19 + 24 * h2(k, 0, 227);
-  const b = a + rise + face;
-  const env = sstep(a, a + rise, u) * (1 - sstep(b, b + out, u));
-  const r = h2(k, 0, 228);
-  const target = r < 0.35 ? 29 + 8 * h2(k, 0, 229)
-    : r < 0.66 ? -2 + 9 * h2(k, 0, 230)
-    : 11 + 16 * h2(k, 0, 231);
-  const regional = grade + districtValue(z, 'grade');
-  let pb = lerp(5, clamp(lerp(regional, target, Math.min(1, env * districtValue(z, 'rolls'))), -2, 37), sstep(0, 54, z));
-  const P = spurAt(z);
-  if (P) pb = lerp(pb, P.pitch, spurEnv(P, z));
-  const ze = zoneEnv(z);
-  const ce = courseEnv(z), C = ce > 0 ? courseOf(sectionAt(z)) : null;
-  const groomed = C && C.type === 'distance' ? lerp(lerp(28, C.pitch, sstep(C.ramp - 50, C.ramp - 12, z)), 37, sstep(C.ramp + 40, C.ramp + 80, z) * (1 - sstep(C.ramp + 400, C.ramp + 480, z))) : C ? C.pitch : pb;
-  const pc = C ? lerp(pb, groomed, ce) : pb;
-  return ze > 0 ? lerp(pc, zoneOf(sectionAt(z)).pitch, ze) : pc;
-}
-
+layTo(1);
 const segCache = new Map();
 function segment(k) {
   let S = segCache.get(k);
@@ -482,132 +445,82 @@ function buildSegment(k) {
     const room = Math.max(0, Math.min(8, W(zc) - hw - 4));
     return cx(zc) + (R() * 2 - 1) * room;
   };
-  const reserved = (a, b) => {
-    for (let j = sectionAt(a); j <= sectionAt(b); j++) {
-      const C = courseOf(j), Z = zoneOf(j);
-      if (C && b >= C.c - 105 && a <= C.c + C.len + 95) return true;
-      if (Z && b >= Z.a - 90 && a <= Z.b + 90) return true;
-      for (const P of spurPlans(j))
-        if (b >= P.z - 38 && a <= P.z + P.len + 24) return true;
+  const reserved = (a, b) => {   // planned jumps, courses and forks keep their ground to themselves
+    for (let j = sectionAt(a), e = sectionAt(b); j <= e; j++) {
+      const P = PLAN[j];
+      if (P.course && b >= P.course.c - 105 && a <= P.course.c + P.course.len + 95) return true;
+      if (P.spur && b >= P.spur.z - 38 && a <= P.spur.z + P.spur.len + 24) return true;
+      for (const f of P.feats) if (f.type !== 'boulders' && f.type !== 'cabin' && b >= f.z0 - 4 && a <= f.z0 + f.len + 4) return true;
     }
     return false;
   };
-  while (z < z1 - 30) {
-    if (reserved(z, z + 175)) { z += 20; continue; }
-    let r = R(); const grade = pitchBase(z + 12), w = W(z + 12);
-    const narrow = 1 - sstep(8, 24, w);
-
-    // Exposed rock bands. Integer-aligned edges agree with E's metre samples
-    // and with the existing cliff-face geometry and autopilot.
-    if (k >= 2 && r < 0.065 && !cliffs.length && z < z1 - 80 && grade < 27) {
-      z = Math.ceil(z);
-      const H = 2.1 + R() * 4.4;
-      cliffs.push({ z, H }); F.push({ type: 'cliff', z0: z, len: 75, H });
-      z += 82 + R() * 18; continue;
-    }
-
-    // Only build park terrain on reasonably wide, consistent cruiser pitches.
-    // Check the whole takeoff/landing corridor, not just the ramp entrance.
-    const due = !F.some(f => f.type === 'kick') && ![1, 2, 3, 4].some(d => k - d >= 0 && segment(k - d).F.some(f => f.type === 'kick' && !f.distance));
-    if ((due || (r >= 0.065 && r < 0.48)) && r >= 0.065 && w > 10 && grade >= 8 && grade <= 28) {
+  let was = '';
+  while (z < z1 - 12) {
+    const P = planAt(z), w = W(z + 12), grade = pitchBase(z + 12);
+    // A park kicker if one is due and the ground suits it: the whole line must fit inside the trail, bends included
+    const due = !F.some(f => f.type === 'kick') && ![1, 2].some(d => k - d >= 0 && segment(k - d).F.some(f => f.type === 'kick' && !f.distance));
+    const pal = P.pal, names = Object.keys(pal);
+    let sum = 0; for (const n of names) sum += n === was ? pal[n] * 0.25 : pal[n];
+    let r = R() * sum, type = names[0]; for (const n of names) { type = n; if ((r -= n === was ? pal[n] * 0.25 : pal[n]) <= 0) break; }
+    if ((due || type === 'kick') && w > 9.5 && grade >= 8 && grade <= 27 && !reserved(z, z + 60)) {
       const s0 = R() < 0.5 ? 0.04 + R() * 0.26 : 0.3 + R() * (w > 21 ? 0.45 : 0.3), rr = R(), pit = R() < 0.25 ? 1.2 + R() * 1.4 : 0;
       let placed = false;
-      for (const s of [s0, s0 * 0.6, 0.06]) {   // try the drawn size, then a smaller jump if it doesn't fit here
-      const f = makeKicker(z, s, rr, pit);
-      let fits = f.solved && f.G > 3.5 && !reserved(z - 30, z + f.len + 45);
-      let left = -Infinity, right = Infinity;
-      // Intersect the usable corridors: one straight flight line must fit all of them.
-      for (let u = -12; fits && u <= f.len + 12; u += 2) {
-        const p = pitchBase(z + u), mid = cx(z + u);
-        const width = lerp(f.hw, f.landHW, sstep(f.Lr, f.a, u));
-        const room = W(z + u) - width - 2.2;
-        left = Math.max(left, mid - room); right = Math.min(right, mid + room);
-        fits = left <= right && p > 5 && p < 34;
-        if (u >= f.uk && u < f.uk + f.HL / f.sL)
-          fits = fits && Math.tan(p * D2R) + f.sL >= 0.39;
+      for (const s of [s0, s0 * 0.6, 0.06]) {
+        const f = makeKicker(z, s, rr, pit);
+        let fits = f.solved && f.G > 3.5 && !reserved(z - 30, z + f.len + 30), left = -Infinity, right = Infinity;
+        for (let u = -12; fits && u <= f.len + 6; u += 2) {
+          const p = pitchBase(z + u), mid = cx(z + u), width = lerp(f.hw, f.landHW, sstep(f.Lr, f.a, u)), room = W(z + u) - width - 1.2;
+          left = Math.max(left, mid - room); right = Math.min(right, mid + room);
+          fits = left <= right && p > 5 && p < 34;
+          if (u >= f.uk && u < f.uk + f.HL / f.sL) fits = fits && Math.tan(p * D2R) + f.sL >= 0.39;
+        }
+        if (fits) { f.x = clamp(cx(z + f.Lr), left, right); F.push(f); z += f.len + 24 + R() * 50; placed = true; break; }
       }
-      if (fits) {
-        f.x = clamp(cx(z + f.Lr), left, right); F.push(f);
-        z += f.len + 40 + R() * 70; placed = true; break;
-      }
-      }
-      if (placed) continue;
+      if (placed) { was = 'kick'; continue; }
     }
-    if (r >= 0.33 && r < 0.38 && w > 11 && grade > 8 && grade < 21) {
+    if (reserved(z, z + 34)) { z += 12; continue; }
+    was = type;
+    const side = R() < 0.5 ? -1 : 1, lean = PT.lean[Math.min(planLen - 1, Math.round(z + 10))], at = u => cx(z + u);
+    if (type === 'box' && grade > 8 && grade < 21 && Math.abs(lean) < 0.12) {
       const blen = 8 + R() * 5, f = { type: 'box', z0: z, ramp: 3.2, blen, hb: 0.62, hw: 0.55, len: 3.2 + blen + 1 };
       f.x = place(f.len, 3);
-      if (Math.abs(pitchBase(z + f.len) - pitchBase(z)) < 3 &&
-          Math.abs(f.x - cx(z + f.len)) + 4 < W(z + f.len)) {
-        F.push(f); z += f.len + 25 + R() * 26; continue;
+      if (Math.abs(f.x - cx(z + f.len)) + 4 < W(z + f.len)) { F.push(f); z += f.len + 25 + R() * 26; continue; }
+    }
+    if (type === 'island' && w > 22) {   // a stand of trees out in the open
+      const len = 22 + R() * 50, hw = 3 + R() * Math.min(8, w - 16);
+      F.push({ type: 'island', z0: z, len, x: at(len / 2) + side * R() * (w - hw - 10), hw, H: 0.4 + R() * 0.8 }); z += len + 14 + R() * 30; continue;
+    }
+    if (type === 'wave') { sideHit({ a: z, feats: F }, 0, side, R); z += 32 + R() * 34; continue; }
+    if (type === 'whoops') { const n = 3 + Math.floor(R() * 3), len = n * (8 + R() * 3.5) + 2, wide = R() < 0.5; F.push({ type: 'whoops', z0: z, len, n, x: wide ? at(len / 2) : at(len / 2) + side * (w - 6), hw: wide ? w * 0.85 : 5, H: 0.35 + 0.4 * R(), follow: wide }); z += len + 16 + R() * 30; continue; }
+    if (type === 'spine' && w > 12) { const len = 24 + R() * 20; F.push({ type: 'spine', z0: z, len, x: at(len / 2) + side * R() * (w - 8), lean, hw: 4.2 + R() * 2, H: 0.9 + 0.9 * R() }); z += len + 14 + R() * 28; continue; }
+    if (type === 'lip') {   // a wind-loaded shoulder or a hit out on the trail
+      const rise = 6 + R() * 7, lee = 2.2 + R() * 4.3, tail = 10 + R() * 13, len = rise + lee + tail + 6, bank = R() < 0.6;
+      F.push({ type: 'lip', z0: z, x: at(3 + rise) + side * w * (bank ? 0.78 + R() * 0.3 : 0.1 + R() * 0.45), len, hw: 3.8 + R() * 4.8, H: 0.85 + R() * 1.5, rise, lee, tail, cut: R() < 0.43 ? 0.35 + R() * 0.8 : 0, skew: side * (0.6 + R() * 1.7), drift: lean + (R() - 0.5) * 0.19 });
+      z += len + 14 + R() * 32; continue;
+    }
+    if (type === 'knoll') {
+      const count = 1 + (R() < 0.42 ? 1 : 0) + (R() < 0.16 ? 1 : 0); let offset = (R() * 2 - 1) * 0.56;
+      for (let j = 0; j < count && !reserved(z, z + 32); j++) {
+        const rise = 7 + R() * 12, fall = 6 + R() * 11, len = rise + fall + 6, hw = 6 + R() * Math.min(18, w * 0.9), H = Math.min(0.19 * rise, 0.17 * fall, 0.75 + R() * 2.15);
+        F.push({ type: 'knoll', z0: z, len, rise, fall, hw, H, x: at(rise + 3) + offset * w, skew: (R() * 2 - 1) * 2.6 });
+        offset = clamp(offset + (R() - 0.5) * 0.48, -0.75, 0.75); z += len + 2 + R() * 12;
       }
+      z += 14 + R() * 26; continue;
     }
-
-    // A wind-loaded shoulder or cornice. The crest is oblique to the fall
-    // line, with a soft uphill face and a short, deliberate lee-side break.
-    if (r >= 0.38 && r < 0.6 && w > 18) {   // split trail: a tree island in the middle of a wide run
-      const len = 45 + R() * 85, hw = 4 + R() * Math.min(9, w - 14);
-      let ok = true;
-      for (let u = 0; ok && u <= len; u += 8) ok = W(z + u) > hw + 11;
-      if (ok) {
-        const zc = z + len / 2, x = cx(zc) + (R() * 2 - 1) * Math.max(0, W(zc) - hw - 12) * 0.5;
-        F.push({ type: 'island', z0: z, len, x, hw, H: 0.4 + R() * 0.8 });
-        z += len + 18 + R() * 30; continue;
-      }
-    }
-    if (r < 0.38 + 0.15 * narrow) {
-      const side = R() < 0.5 ? -1 : 1;
-      const rise = 6 + R() * 7, lee = 2.2 + R() * 4.3;
-      const tail = 10 + R() * 13, len = rise + lee + tail + 6;
-      const bank = R() < 0.66 + 0.26 * narrow;
-      const zc = z + 3 + rise;
-      const x = cx(zc) + side * W(zc) * (bank ? 0.78 + R() * 0.34 : 0.12 + R() * 0.45);
-      const hw = 3.8 + R() * 4.8;
-      const H = (0.85 + R() * 1.65) * (grade > 28 ? 0.78 : 1);
-      const cut = R() < 0.43 ? 0.35 + R() * 0.9 : 0;
-      F.push({ type: 'lip', z0: z, x, len, hw, H, rise, lee, tail, cut,
-        skew: side * (0.6 + R() * 1.7), drift: (R() - 0.5) * 0.19 });
-      z += len + 12 + R() * 29; continue;
-    }
-
-    // Asymmetric rounded knolls, sometimes a loose group of two or three.
-    // Different widths, heights and spacing prevent a repeating roller train.
-    if (r < 0.76) {
-      const count = 1 + (R() < 0.42 ? 1 : 0) + (R() < 0.16 ? 1 : 0);
-      let offset = (R() * 2 - 1) * 0.56;
-      for (let j = 0; j < count && z < z1 - 14; j++) {
-        const rise = 7 + R() * 12, fall = 6 + R() * 11;
-        const len = rise + fall + 6, zc = z + rise + 3;
-        const hw = 6 + R() * Math.min(18, W(zc) * 0.9);
-        const H = Math.min(0.19 * rise, 0.17 * fall, 0.75 + R() * 2.15);
-        F.push({ type: 'knoll', z0: z, len, rise, fall, hw, H,
-          x: cx(zc) + offset * W(zc), skew: (R() * 2 - 1) * 2.6 });
-        offset = clamp(offset + (R() - 0.5) * 0.48, -0.75, 0.75);
-        z += len + 2 + R() * 12;
-      }
-      z += 12 + R() * 24; continue;
-    }
-
-    // Local rock shelf / step-down. A bypass remains beside the feature;
-    // the lower landing gradually rejoins the undisturbed hillside.
-    if (r < 0.89 && grade < 30) {
-      const side = R() < 0.5 ? -1 : 1;
-      const rise = 10 + R() * 11, tail = 21 + R() * 19;
-      const len = rise + tail + 7, zc = z + rise + 3;
-      const hw = 5 + R() * 6, H = 1.25 + R() * 2.45;
-      const x = cx(zc) + side * W(zc) * (0.46 + R() * 0.55);
-      F.push({ type: 'shelf', z0: z, x, len, hw, H, rise, tail,
-        skew: side * (0.4 + R() * 2.1) });
+    if (type === 'shelf' && grade < 30) {
+      const rise = 10 + R() * 11, tail = 21 + R() * 19, len = rise + tail + 7;
+      F.push({ type: 'shelf', z0: z, x: at(rise + 3) + side * w * (0.46 + R() * 0.5), len, hw: 5 + R() * 6, H: 1.25 + R() * 2.2, rise, tail, skew: side * (0.4 + R() * 2.1) });
       z += len + 20 + R() * 26; continue;
     }
-
-    // Leave some completely uninterrupted snow between feature groups.
-    z += 28 + R() * 48;
+    z += 26 + R() * 40;   // clean corduroy
   }
 
-  // Own each planned jump exactly once. Its straight, broad approach and
-  // constant design grade were established before the flight solver runs.
+  // What the planner placed in this segment. The jumps' straight, broad approach was fixed before the flight solver runs.
+  layTo(z1);
   for (let j = sectionAt(z0); j <= sectionAt(z1); j++) {
-    for (const P of spurPlans(j)) {
+    for (const f of PLAN[j].feats) if (f.z0 >= z0 && f.z0 < z1) F.push(f);
+    for (const c of PLAN[j].cliffs) if (c.z >= z0 && c.z < z1) cliffs.push(c);
+    for (const P of PLAN[j].spur ? [PLAN[j].spur] : []) {
       if (P.z < z0 || P.z >= z1) continue;
       const variation = h2(j, P.z, 345);
       const depth = P.intro ? 0 : 5.5 + 3.5 * h2(j, P.z, 346);
@@ -667,7 +580,7 @@ function buildSegment(k) {
   for (const f of F) end = Math.max(end, f.z0 + f.len + (f.type === 'kick' && !f.distance ? 80 : 0));
   // Carry long snow features through arbitrarily many segment boundaries.
   // F itself remains the unique owner for decor, gates, scoring and look-ahead.
-  const snow = F.filter(f => f.type !== 'distance' && f.type !== 'slalom');
+  const snow = F.filter(f => f.type !== 'distance' && f.type !== 'slalom' && f.type !== 'boulders' && f.type !== 'cabin');
   const prev = segment(k - 1);
   for (const f of prev.snow || prev.F)
     if (f.z0 + f.len >= z0) snow.push(f);
@@ -712,10 +625,13 @@ function E(z) {
   return Etab[i] + (Etab[i + 1] - Etab[i]) * (f - i);
 }
 function offp(x, z) {
-  const w = W(z);
-  return sstep(w - Math.min(2.5, w * 0.2), w + 6.5, Math.abs(x - cx(z)));
+  const w = W(z), o = sstep(w - Math.min(2.5, w * 0.2), w + 6.5, Math.abs(x - cx(z)));
+  if (o <= 0) return 0;
+  const S = sidesAt(z, x);   // side paths are packed down too
+  return S.k > 0 ? o * (1 - 0.85 * S.k * (1 - sstep(S.hw - 0.5, S.hw + 2, Math.abs(x - S.x)))) : o;
 }
 
+const featX = (f, z) => typeof f.follow === 'number' ? cx(z) + f.follow : f.follow ? cx(z) : f.x;   // some features bend with the trail
 const _segPair = [null, null];
 function segsAt(z) { const k = Math.floor(z / SEG); _segPair[0] = segment(k - 1); _segPair[1] = segment(k); return _segPair; }
 function featureD(x, z, phys) {   // height added by the man-made / natural features at (x, z)
@@ -745,7 +661,7 @@ function featureD(x, z, phys) {   // height added by the man-made / natural feat
       continue;
     }
     if (f.type === 'island') {   // a low snowy mound the island's trees stand on
-      const ex = (x - f.x) / (f.hw + 5), eu = (u - f.len / 2) / (f.len / 2 + 4), e = ex * ex + eu * eu;
+      const ex = (x - featX(f, z)) / (f.hw + 5), eu = (u - f.len / 2) / (f.len / 2 + 4), e = ex * ex + eu * eu;
       if (e < 1) D += f.H * (1 - e) * (1 - e);
       continue;
     }
@@ -830,6 +746,15 @@ function featureD(x, z, phys) {   // height added by the man-made / natural feat
           : -0.62 * f.H * (1 - sstep(1, f.tail + 1, q));
       }
       D += d * cross;
+    } else if (f.type === 'whoops') {   // a train of rollers
+      const v = (x - featX(f, z)) / f.hw;
+      if (v > -1 && v < 1) D += f.H * (0.5 - 0.5 * Math.cos(TAU * f.n * u / f.len)) * (1 - sstep(0.55, 1, Math.abs(v)));
+    } else if (f.type === 'spine') {   // a rounded ridge running down the trail: ride along it, or off either side
+      const v = (x - f.x - f.lean * (u - f.len / 2)) / f.hw;
+      if (v > -1 && v < 1) { const c = 1 - v * v; D += f.H * c * c * sstep(0, 9, u) * (1 - sstep(f.len - 9, f.len, u)); }
+    } else if (f.type === 'wave') {   // the edge of the trail curls up into a bank you can ride up and pop off
+      const v = f.side * (x - cx(z)) - W(z) + 5;
+      if (v > 0 && v < 14) { const a = Math.sin(Math.PI * u / f.len); D += f.H * a * a * (v < 6 ? v * v / 36 : 1 - sstep(6.6, 14, v)); }
     } else if (f.type === 'box') {
       const v = Math.abs(x - f.x); if (v > f.hw + 1.2) continue;
       if (u < f.ramp) D += f.hb * (u / f.ramp) * (1 - sstep(f.hw + 0.3, f.hw + 1.2, v));
@@ -844,7 +769,7 @@ function featureD(x, z, phys) {   // height added by the man-made / natural feat
 // of five (ground normals). Cache only z-dependent scalars, never sampled
 // heights, so query order and physics/render mode cannot affect the mountain.
 let mountainZ = NaN, mountainC = 0, mountainW = 0, mountainE = 0;
-let mountainZone = 0, mountainBench = 0;
+let mountainZone = 0, mountainBench = 0, mountainTurn = 0, mountainShoulder = 1, mountainRim = 0, mountainSides = false;
 let mountainBumps = 0, mountainBank = 0, mountainGully = 0;
 let mountainLeft = 0, mountainRight = 0, mountainStart = 0;
 function terrainH(x, z, phys) {
@@ -861,7 +786,10 @@ function terrainH(x, z, phys) {
       + 0.017 * Math.sin(z / 52 + 1.3));
     mountainLeft = 0.5 + 0.5 * mountainNoise(z / 162 + 0.38, 252);
     mountainRight = 0.5 + 0.5 * mountainNoise(z / 177 + 0.71, 253);
-    mountainZone = zoneEnv(z);
+    mountainZone = benchAt(z);
+    mountainTurn = planGet('bank', z); mountainShoulder = planGet('shoulder', z); mountainRim = planGet('rim', z);
+    mountainBumps *= planGet('mogul', z);
+    mountainSides = z > 0 && planAt(z).sides.length > 0;
     // Quiet the underlying snow on planned flight lines without changing
     // the kicker profile, elevation table or surrounding mountain flanks.
     const P = spurAt(z);
@@ -874,6 +802,15 @@ function terrainH(x, z, phys) {
     mountainZ = z;
   }
 
+  // A side path is a shelf cut through the woods: across it the hillside keeps the height it has at its middle
+  const px = x; let path = 0;
+  if (mountainSides) {
+    const S = sidesAt(z, x);
+    if (S.k > 0) {
+      path = S.k * (1 - sstep(S.hw, S.hw + 4.5, Math.abs(x - S.x))) * sstep(-3, 3, Math.abs(S.x - mountainC) - mountainW);
+      if (path > 0) x = lerp(x, S.x, path);
+    }
+  }
   const d = x - mountainC, ad = Math.abs(d), w = mountainW;
   const edge = ad - w, side = d < 0 ? mountainLeft : mountainRight;
   const off = sstep(-Math.min(2.5, w * 0.2), 6.5, edge);
@@ -883,7 +820,7 @@ function terrainH(x, z, phys) {
   // A slightly tilted, concave snow floor. Broad basins flatten naturally;
   // tight drainage channels rise into banks on either side of the rider.
   const floorD = Math.min(ad, w + 4), open = 1 - mountainZone;
-  y += open * mountainBank * clamp(d, -w - 4, w + 4);
+  y += (open * mountainBank + mountainTurn) * clamp(d, -w - 4, w + 4);
   y += open * start * (0.009 + 0.041 * gully) * floorD * floorD / (w + 4);
   // switchbacks: the track is a bench cut across the face - a cut bank above it, a fill edge below
   if (mountainZone > 0) y -= mountainBench * d * (1 - sstep(w + 1, w + 9, ad));
@@ -894,7 +831,7 @@ function terrainH(x, z, phys) {
   if (s > 0) {
     const shoulder = s * s / (s + 8);
     const bank = 0.075 + 0.115 * gully + 0.095 * side;
-    y += shoulder * bank;
+    y += shoulder * bank * mountainShoulder;
     const outer = sstep(3, 45, s);
     if (outer > 0) {
       // World-space geology is independent of the winding piste. Oblique
@@ -910,6 +847,8 @@ function terrainH(x, z, phys) {
     }
   }
 
+  if (mountainRim > 0) y += mountainRim * sstep(2.5, 13, edge) * (0.8 + 0.35 * vnoise(x / 19, z / 23, 264));   // canyon walls
+
   if (start > 0) {
     // Low-frequency wind deposition, then stretched crosswind ripples.
     // The central line stays quiet enough to carry speed across a bowl.
@@ -917,7 +856,7 @@ function terrainH(x, z, phys) {
     const buff = vnoise(x * 0.103 + z * 0.039, z * 0.091 - x * 0.028, 272);
     const P = spurAt(z);
     const quiet = P ? spurEnv(P, z) * (1 - sstep(0, 8, ad)) : 0;
-    y += start * (1 - quiet) * ((0.32 + 0.46 * off) * swell + (0.065 + 0.13 * off) * buff);
+    y += start * (1 - quiet) * ((0.24 + 0.54 * off) * swell + (0.035 + 0.16 * off) * buff);
 
     // Natural bumps grow in irregular patches on steeper snow. Two rotated,
     // warped noise domains give rounded crowns and unequal trough spacing.
@@ -938,10 +877,14 @@ function terrainH(x, z, phys) {
     if (off > 0) {
       const lump = vnoise(x * 0.185 - z * 0.041, z * 0.154 + x * 0.052, 275);
       const crust = vnoise(x * 0.39 + z * 0.088, z * 0.32 - x * 0.105, 276);
-      y += start * off * (0.26 * lump + 0.075 * crust);
+      y += start * off * (1 - 0.85 * path) * (0.26 * lump + 0.075 * crust);
     }
   }
-  return y + featureD(x, z, phys);
+  if (path > 0) {   // dished tread, with rollers here and there
+    const S = sidesAt(z, px), v = (px - S.x) / S.hw;
+    y += path * (0.16 * Math.min(4, v * v) + S.whoop * (0.5 - 0.5 * Math.cos(z / 1.75)) * sstep(-0.1, 0.5, mountainNoise(z / 31, 265)));
+  }
+  return y + featureD(px, z, phys);
 }
 const _gn = new V3();
 function ground(x, z) {   // physics surface: height + normal (boxes included)
@@ -968,25 +911,30 @@ function treeAt(i, j) {
     const edge = ad - w, bowl = sstep(17, 31, w);
     const funnel = 1 - sstep(8, 18, w);
     // Alternate tight forest walls and open shoulders along the run.
-    const wall = sstep(-0.32, 0.36, mountainNoise(z / 115 + 0.53, 282) + 0.16 * funnel);
-    const clearance = 1.8 + (1 - wall) * (2.8 + 5 * bowl);
+    const P = planAt(z), timber = z > 0 ? planGet('trees', z) : 1;
+    const wall = clamp(z > 0 ? planGet('wall', z) * 1.5 - 0.35 + 0.4 * mountainNoise(z / 115 + 0.53, 282) + 0.1 * funnel : 0.5, 0, 1);
+    const clearance = P.clear + 1.8 + (1 - wall) * (2.8 + 5 * bowl);
     const woods = fbm(x / 123, z / 157, 2, 5);
     const glade = vnoise(x / 56 + z / 210, z / 81, 281);
     const canopy = clamp(0.72 + 0.48 * woods + 0.36 * glade, 0.14, 1);
     const deep = sstep(8, 48, edge);
     const shoulder = sstep(clearance, clearance + lerp(22 + 8 * bowl, 2.5, wall), edge);
     let dens = shoulder * lerp(lerp(canopy * 0.82, 0.99, wall), 0.995, deep);
-    const ze = zoneEnv(z);
-    if (ze > 0) dens = lerp(dens, sstep(2, 5, edge) * (0.26 + 0.3 * (0.5 + 0.5 * glade)), ze);   // switchback timber: gladed, threadable
+    dens = timber < 1 ? dens * timber : lerp(dens, 1, Math.min(1, timber - 1));
+    let clearing = false;
+    if (P.sides.length) { const S = sidesAt(z, x); if (S.k > 0) { const e = Math.abs(x - S.x) - S.hw; if (e < 1.7) clearing = true; else if (e < 9 && edge > clearance) dens = Math.max(dens, 0.7 * timber); } }
+    if (P.lift && Math.abs(x - P.lift.x) < 6.5) clearing = true;
+    for (const f of P.feats) if (f.type === 'cabin' && Math.hypot(x - f.x, z - f.z0 - 6) < 9) clearing = true;
+    if (clearing) { treeCache.set(key, null); return null; }
     // split trails: a stand of trees on an island in the middle of the run; and on wide runs, the odd lone pine
     let island = false;
-    for (const S of segsAt(z)) for (const f of S.F) if (f.type === 'island') {
-      const ex = (x - f.x) / f.hw, ez = (z - f.z0 - f.len / 2) / (f.len / 2);
+    for (const f of segment(Math.floor(z / SEG)).snow || []) if (f.type === 'island') {
+      const ex = (x - featX(f, z)) / f.hw, ez = (z - f.z0 - f.len / 2) / (f.len / 2);
       if (ex * ex + ez * ez < 1) island = true;
     }
-    for (const S of segsAt(z)) for (const f of S.F) if (f.type === 'pipe' && z > f.z0 - 4 && z < f.z0 + f.len + 4 && Math.abs(x - cx(z)) < f.hw + 3) island = 'deck';
+    for (const f of segment(Math.floor(z / SEG)).snow || []) if (f.type === 'pipe' && z > f.z0 - 4 && z < f.z0 + f.len + 4 && Math.abs(x - cx(z)) < f.hw + 3) island = 'deck';
     if (island === 'deck') { treeCache.set(key, null); return null; }
-    const lone = !island && edge < -4 && w > 20 && h2(i, j, 97) < 0.022 && Math.abs(featureD(x, z, false)) < 0.05;
+    const lone = !island && edge < -4 && w > 20 && !P.spur && !P.course && h2(i, j, 97) < 0.022 * P.lone && Math.abs(featureD(x, z, false)) < 0.05;
     if (island ? h2(i, j, 91) < 0.9 : lone || (edge > clearance && h2(i, j, 91) < dens && Math.abs(featureD(x, z, false)) < 0.05)) {
       const s = 0.7 + 0.75 * h2(i, j, 94);
       t = { x, z, s, y: terrainH(x, z, false), rot: h2(i, j, 96) * TAU };
@@ -1745,7 +1693,7 @@ const poleMat = std('#ff6a1a', 0.6);
 /* ============================================================== terrain chunks */
 const CH = 64, chunks = new Map(), chunkQueue = [];
 const _c = new THREE.Color(), _cs = new THREE.Color(), _cr = new THREE.Color();
-const SNOW_P = new THREE.Color(0.91, 0.925, 0.945), SNOW_G = new THREE.Color(0.90, 0.915, 0.935), ROCK = new THREE.Color(0.145, 0.165, 0.20);
+const SNOW_P = new THREE.Color(0.93, 0.94, 0.955), SNOW_G = new THREE.Color(0.80, 0.845, 0.905), ROCK = new THREE.Color(0.145, 0.165, 0.20);
 const sprayColour = new THREE.Color('#2c7656');   // park dye: a pine-green spray, soaked into the snow
 function chunkGeo(ci, cj, step) {
   const x0 = ci * CH, z0 = cj * CH, xs = [], zs = [], park = [];
@@ -1904,7 +1852,7 @@ function chunkPoles(ci, cj) {   // orange piste-edge markers every 24 m
   const x0 = ci * CH, z0 = cj * CH, ps = [];
   for (let z = Math.ceil(z0 / 24) * 24; z < z0 + CH; z += 24) {
     if (z < -50) continue;
-    for (const side of [-1, 1]) { const x = cx(z) + side * (W(z) + 1.5); if (x >= x0 && x < x0 + CH && Math.abs(featureD(x, z, false)) < 0.05) ps.push([x, terrainH(x, z, false), z]); }
+    for (const side of [-1, 1]) { const x = cx(z) + side * (W(z) + 1.5); const sp = sidesAt(z, x); if (x >= x0 && x < x0 + CH && !(sp.k > 0 && Math.abs(x - sp.x) < sp.hw + 1.5) && Math.abs(featureD(x, z, false)) < 0.05) ps.push([x, terrainH(x, z, false), z]); }
   }
   if (!ps.length) return null;
   const im = new THREE.InstancedMesh(poleGeo, poleMat, ps.length);
@@ -2018,6 +1966,56 @@ function banner(g, text, col, xc, z, w) {   // two posts and a printed banner ac
   const ban = new THREE.Mesh(new THREE.PlaneGeometry(w * 2, bh), new THREE.MeshStandardMaterial({ map: tx, side: THREE.DoubleSide, roughness: 0.8 }));
   ban.position.set(xc, y, z); ban.rotation.y = Math.PI; g.add(ban);
 }
+const signGeo = new THREE.ExtrudeGeometry(new THREE.Shape([[-0.75, -0.24], [0.5, -0.24], [0.85, 0], [0.5, 0.24], [-0.75, 0.24]].map(p => new THREE.Vector2(...p))), { depth: 0.06, bevelEnabled: false });
+function trailSign(g, s) {   // an arrow on a post where a side path leaves the trail
+  const z = s.z0 + 40, x = cx(z) + s.side * (W(z) + 1.6), y = terrainH(x, z, false);
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.6, 7), logMat); post.position.set(x, y + 1.1, z); post.castShadow = true; g.add(post);
+  const b = new THREE.Mesh(signGeo.clone(), flagMat); b.position.set(x, y + 2.05, z - 0.1); b.scale.x = s.side; b.scale.z = -1; if (s.side < 0) b.scale.z = 1; b.castShadow = true; g.add(b);
+}
+function rocksOf(f) {   // a little cluster of boulders beside the trail
+  if (f.rocks) return f.rocks;
+  const R = rng(Math.round(f.z0 * 13) ^ SEED); f.rocks = [];
+  for (let i = 0; i < f.n; i++) { const x = f.x + (R() - 0.5) * 9, z = f.z0 + (R() - 0.5) * 9, s = f.size * (0.5 + 0.7 * R()); if (offp(x, z) > 0.9) f.rocks.push({ x, z, s, y: terrainH(x, z, false), a: R() * 6, b: R() * 6 }); }
+  return f.rocks;
+}
+function towersOf(P) {
+  if (P.lift.towers) return P.lift.towers;
+  const T = P.lift.towers = [], x = P.lift.x, n = Math.max(2, Math.round((P.b - P.a) / 62));
+  for (let i = 0; i <= n; i++) {   // a tower never stands on the trail: slide it along until it clears
+    let z = lerp(P.a + 8, P.b - 8, i / n), q = 0; while (q++ < 14 && Math.abs(x - cx(z)) < W(z) + 3) z += q % 2 ? q * 3 : -q * 3;
+    if (Math.abs(x - cx(z)) >= W(z) + 3 && z > P.a && z < P.b && (!T.length || z - T[T.length - 1].z > 22)) T.push({ z, y: terrainH(x, z, false) });
+  }
+  return T;
+}
+const liftMat = std('#5d676f', 0.5, 0.6), chairMat = std('#24303a', 0.6), logMat = std('#5b3c26', 0.9), roofSnow = std('#eef3f8', 0.9), glowMat = new THREE.MeshStandardMaterial({ color: '#3a2a18', emissive: '#ffb45e', emissiveIntensity: 1.1 });
+function buildLift(g, P) {
+  const T = towersOf(P), x = P.lift.x, put = (geo, mat, px, py, pz) => { const m = new THREE.Mesh(geo, mat); m.position.set(px, py, pz); m.castShadow = true; g.add(m); return m; };
+  for (const t of T) { put(new THREE.CylinderGeometry(0.28, 0.42, 12, 10), liftMat, x, t.y + 5, t.z); put(new THREE.BoxGeometry(5.6, 0.25, 0.35), liftMat, x, t.y + 11, t.z); }
+  for (let i = 1; i < T.length; i++) for (const sd of [-1, 1]) {
+    const a = T[i - 1], b = T[i], L = b.z - a.z, sag = L * L / 1400, pts = [];
+    const cy = t => lerp(a.y, b.y, t) + 11.1 - sag * 4 * t * (1 - t);
+    for (let q = 0; q <= 8; q++) pts.push(new V3(x + sd * 2.6, cy(q / 8), lerp(a.z, b.z, q / 8)));
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.035, 5), chairMat));
+    for (let z = Math.ceil(a.z / 17) * 17 + (sd > 0 ? 6 : 0); z < b.z; z += 17) {
+      const y = cy((z - a.z) / L);
+      put(new THREE.CylinderGeometry(0.035, 0.035, 2.2, 5), liftMat, x + sd * 2.6, y - 1.1, z); put(new THREE.BoxGeometry(1.7, 0.08, 0.5), chairMat, x + sd * 2.6, y - 2.6, z); put(new THREE.BoxGeometry(1.7, 0.6, 0.06), chairMat, x + sd * 2.6, y - 2.25, z - sd * 0.25);
+    }
+  }
+}
+function buildCabin(g, f) {
+  const z = f.z0 + 6; let lo = 1e9; for (const a of [-3, 0, 3]) for (const b of [-3, 0, 3]) lo = Math.min(lo, terrainH(f.x + a, z + b, false));
+  f.y = terrainH(f.x, z, false);
+  const c = new THREE.Group(); c.position.set(f.x, f.y, z); c.rotation.y = f.turn; g.add(c);
+  const put = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; c.add(m); return m; };
+  const base = f.y - lo + 0.5; put(new THREE.BoxGeometry(6, base + 0.3, 5), rockMat, 0, 0.15 - base / 2, 0);
+  for (let i = 0; i < 9; i++) { const y = 0.45 + i * 0.29; for (const s of [-1, 1]) { put(new THREE.CylinderGeometry(0.16, 0.16, 6.5, 7), logMat, 0, y, s * 2.4).rotation.z = Math.PI / 2; put(new THREE.CylinderGeometry(0.16, 0.16, 5.4, 7), logMat, s * 2.9, y, 0).rotation.x = Math.PI / 2; } }
+  const gable = new THREE.Shape([new THREE.Vector2(-2.6, 0), new THREE.Vector2(2.6, 0), new THREE.Vector2(0, 1.9)]);
+  const roof = new THREE.ExtrudeGeometry(gable, { depth: 5.9, bevelEnabled: false }); const rm = put(roof, logMat, -2.95, 2.95, 0); rm.rotation.y = Math.PI / 2;
+  for (const s of [-1, 1]) { const m = put(new THREE.BoxGeometry(7, 0.42, 3.75), roofSnow, 0, 3.98, s * 1.5); m.rotation.x = s * 0.63; }
+  put(new THREE.BoxGeometry(0.7, 1.7, 0.7), rockMat, 1.7, 5, 0.6);
+  for (const s of [-1, 1]) { put(new THREE.BoxGeometry(0.08, 0.8, 1), glowMat, s * 3.07, 1.8, 0.7); put(new THREE.BoxGeometry(1, 0.8, 0.08), glowMat, 1.4, 1.8, s * 2.57); }
+  put(new THREE.BoxGeometry(0.1, 1.9, 0.95), chairMat, -f.side * 3.08, 1.3, -0.9);
+}
 function buildDecor(k) {
   const g = new THREE.Group(), S = segment(k);
   for (const f of S.F) {
@@ -2046,6 +2044,9 @@ function buildDecor(k) {
       for (let z = f.z0 + 32; z < f.z0 + f.len - 28; z += 26)
         for (const sd of [-1, 1]) snowFlag(g, f.x + sd * (f.edge + 1.7), z, sd);
       banner(g, 'HALFPIPE', '#37766c', f.x, f.z0 + 6, f.hw - 2);
+    } else if (f.type === 'boulders') {
+      for (const r of rocksOf(f)) { const m = new THREE.Mesh(rockGeo, rockMat); m.scale.set(r.s * 1.25, r.s * 0.85, r.s); m.rotation.set(r.a, r.b, r.a + r.b); m.position.set(r.x, r.y + r.s * 0.12, r.z); m.castShadow = m.receiveShadow = true; g.add(m); }
+    } else if (f.type === 'cabin') { buildCabin(g, f);
     } else if (f.type === 'cliff') {
       const zc = f.z0, R = rng(k * 31 + 7);
       for (let x = cx(zc) - W(zc) - 40; x < cx(zc) + W(zc) + 40; x += 1.4 + R() * 1.8) {
@@ -2056,6 +2057,7 @@ function buildDecor(k) {
       }
     }
   }
+  for (let j = sectionAt(k * SEG); j <= sectionAt(k * SEG + SEG); j++) { const P = PLAN[j]; if (P.lift && P.a >= k * SEG && P.a < k * SEG + SEG) buildLift(g, P); for (const s of P.sides) if (s.side && s.z0 >= k * SEG && s.z0 < k * SEG + SEG) trailSign(g, s); }
   if (k === 0) { const z = -6; banner(g, 'KICKER LINE', '#e0432a', cx(z), z, W(z) + 2); }   // the start gate
   scene.add(g); decor.set(k, g);
 }
@@ -3084,6 +3086,13 @@ function kickGapAt(z) {   // the kicker whose takeoff/gap/landing face spans z (
     if (f.type === 'kick' && z > f.z0 - 2 && z < f.z0 + f.uk + 2) return f;
   return null;
 }
+function clearX(z, x) {   // the nearest open snow to x: off a tree island, and not in anybody's branches
+  for (const f of segment(Math.floor(z / SEG)).snow || []) if (f.type === 'island') {
+    const c = featX(f, z), m = (z > f.z0 - 14 && z < f.z0 + f.len + 3) ? f.hw + 5 : 0;
+    if (Math.abs(x - c) < m) x = c + (x >= c ? m : -m);
+  }
+  return x;
+}
 function respawnBack(z) {   // after a crash: fresh snow ~30 m back up the hill, never inside a jump (before it, so you can retry or go around)
   let zz = z - 30;
   for (let n = 0; n < 6; n++) {
@@ -3103,7 +3112,8 @@ function spawnAt(z, speed) {
   if (gk && z > gk.z0 + gk.Lr) { zz = gk.z0 + gk.uk + 8; x = gk.x; }   // cased it: back on your feet on the landing
   else {
     for (let tries = 0; tries < 30 && Math.abs(featureD(cx(zz), zz, true)) > 0.2; tries++) zz -= 8;   // never on a kicker
-    x = cx(zz);
+    x = clearX(zz, cx(zz));
+    for (let q = 1; q < 9 && [0, 4, 8, 12].some(u => treeHit({ x: x + cx(zz + u) - cx(zz), z: zz + u, y: terrainH(x, zz + u, false) + 0.5 }) ); q++) x += (q % 2 ? 1 : -1) * q * 1.5;
   }
   R.p.set(x, terrainH(x, zz, true), zz); R.prevP.copy(R.p);
   R.psi = Math.atan2(cxd(zz), 1);
@@ -3503,6 +3513,12 @@ function stepWipe(dt) {
   if (R.wipeT > 3.0) respawnBack(R.wipeZ ?? p.z);
 }
 function treeHit(p) {
+  const P = planAt(p.z);   // also rocks, cabins and lift towers
+  for (const f of P.feats) {
+    if (f.type === 'boulders' && Math.abs(p.z - f.z0) < 12) for (const r of rocksOf(f)) if ((p.x - r.x) ** 2 + (p.z - r.z) ** 2 < (r.s * 0.85) ** 2 && p.y < r.y + r.s * 0.6) return true;
+    if (f.type === 'cabin' && Math.abs(p.x - f.x) < 3.6 && Math.abs(p.z - f.z0 - 6) < 3.2 && p.y < f.y + 4.5) return true;
+  }
+  if (P.lift && Math.abs(p.x - P.lift.x) < 0.7) for (const t of towersOf(P)) if (Math.abs(p.z - t.z) < 0.7 && p.y < t.y + 11) return true;
   const i0 = Math.floor(p.x / TC), j0 = Math.floor(p.z / TC);
   for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) {
     const t = treeAt(i, j); if (!t) continue;
@@ -3848,6 +3864,11 @@ function autopilot() {
       if (pf && lz > pf.z0 - 10 && lz < pf.z0 + pf.len) lx = cx(lz) + clamp(lx - cx(lz), -pf.fb, pf.fb);
       if (sf && z > sf.z0 - 10 && z < sf.zf) { const g = sf.gates.find(g => g.z > z + 3); if (g) { lx = g.x - g.side * 0.7; lz = g.z + 2; } }   // thread the gates
     }
+    if (!k) for (const f of segment(Math.floor((z + 45) / SEG)).snow || []) if (f.type === 'island' && z < f.z0 + f.len + 2 && z > f.z0 - 45) {   // pick a side of a tree island early
+      const c = featX(f, Math.max(z, f.z0)), sd = p.x + (R.v.x || 0) * 0.5 >= c ? 1 : -1, need = featX(f, lz) + sd * (f.hw + 6);
+      if (sd * (lx - need) < 0) lx = need;
+      lx = clamp(lx, cx(lz) - W(lz) + 1.5, cx(lz) + W(lz) - 1.5); break;
+    }
     for (let d = 5; d <= lz - z; d += 4) {   // a tree on the line ahead: aim past it on the roomier side
       const t = d / (lz - z), sx = p.x + (lx - p.x) * t, sz = z + d, ti = Math.floor(sx / TC), tj = Math.floor(sz / TC);
       let hit = null;
@@ -3863,7 +3884,8 @@ function autopilot() {
     AUTO.steer = clamp(err * 2.4, -1, 1);
     const spd = R.speed;
     const cl = nextCliff(z), ze = zoneEnv(z + 20), inCourse = courseEnv(z) > 0.5 ? course : null;
-    const want = k ? kickSpeed(k.size) : cl ? 13 : ze > 0.2 ? 10.5 : inCourse ? (inCourse.type === 'slalom' ? 12 : inCourse.type === 'distance' ? 24 : 15) : 25;
+    let bend = 0; for (let u = 5; u < 45; u += 10) bend = Math.max(bend, Math.abs(cxd(z + u + 10) - cxd(z + u)) / 10);
+    const want = k ? kickSpeed(k.size) : cl ? 13 : ze > 0.2 ? 11.5 : inCourse ? (inCourse.type === 'slalom' ? 12 : inCourse.type === 'distance' ? 24 : 15) : clamp(2.1 / Math.sqrt(bend + 0.001), 11, 25);
     const approach = k && z < k.z0 + k.Lr - 0.5;
     const projected = approach ? predictLipSpeed(k) : spd;
     AUTO.tuck = approach ? (projected < want - 0.4 ? 1 : 0) : spd < want - 2 ? 1 : 0;
@@ -4445,7 +4467,7 @@ requestAnimationFrame(() => { $('fade').style.opacity = 0; });
 requestAnimationFrame(frame);
 
 // test / tuning hook
-window.__ks = { treeAt, POST, sun, sunWide, AIR, R, IN, AUTO, QUAL, weatherAt, segment, terrainH, featureD, cx, W, E, chunks, scene, camera, renderer, startRun, titleDemo, spawnAt, setUI, act,
+window.__ks = { PLAN, PT, planAt, sidesAt, offp, layTo, treeAt, POST, sun, sunWide, AIR, R, IN, AUTO, QUAL, weatherAt, segment, terrainH, featureD, cx, W, E, chunks, scene, camera, renderer, startRun, titleDemo, spawnAt, setUI, act,
   step(n, auto) { for (let i = 0; i < n; i++) { clock += STEP; if (auto ?? AUTO.on) autopilot(); stepRider(STEP); } },
   world(dt = 1 / 60) { updateWorld(dt); }, render(a = 1, dt = 1 / 60) { renderFrame(a, dt); },
   kickWindow, predictLipSpeed, kickerAhead, kickLandU, makeKicker, pitchBase, sectionAt, courseOf, zoneOf,
