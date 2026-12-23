@@ -3097,6 +3097,8 @@ function poseSkier(A, time) {
 
 /* ============================================================== input */
 const IN = { left: 0, right: 0, up: 0, down: 0, tuck: 0, push: 0, shift: 0, flipF: 0, flipB: 0, flipQ: 0, gMute: 0, gTail: 0, gSafety: 0, gJapan: 0, pop: false };
+// Controller: steer -1..1 (+ = left, like the keys), triggers 0..1, flip -1..1 (+ = front). Kept apart from IN so both can be used at once.
+const PAD = { steer: 0, tuck: 0, brake: 0, flip: 0, grab: null, on: false, idx: -1, was: [], sel: 0, navT: 0, navD: 0, st: '', buzz: 0, old: {} };
 const AUTO = { on: true };   // the autopilot rides on the title screen (and drives the test bots)
 
 /* ============================================================== rider state & physics
@@ -3168,6 +3170,7 @@ function heldGrab() {   // E mute · Q japan · D safety · A tail
   if (IN.gJapan) return GRABS.japan;
   if (IN.gSafety) return GRABS.safety;
   if (IN.gTail) return GRABS.tail;
+  if (PAD.grab) return GRABS[PAD.grab];
   return null;
 }
 const GRABKEY = { gMute: 'mute', gJapan: 'japan', gSafety: 'safety', gTail: 'tail' };
@@ -3202,7 +3205,7 @@ function stepRide(dt) {
   const pow = offp(p.x, p.z); R.powder = lerp(R.powder, pow, Math.min(1, dt * 4));
   R.onBox = featureBoxAt(p.x, p.z);
   // inputs
-  const steer = AUTO.on ? AUTO.steer : (IN.left - IN.right) * (R.sw ? -1 : 1);   // screen-left is +x from the chase camera; reversed while switch
+  const steer = AUTO.on ? AUTO.steer : clamp(IN.left - IN.right + PAD.steer, -1, 1) * (R.sw ? -1 : 1);   // screen-left is +x from the chase camera; reversed while switch
   R.edge += (steer - R.edge) * Math.min(1, dt * 7.5);
   // Flow (never shown): linking turns edge-to-edge builds it; it fades when you stop carving rhythmically.
   // With flow the body commits harder and faster into each turn; from cold it eases in.
@@ -3218,9 +3221,10 @@ function stepRide(dt) {
   const inPipe = Math.abs(_n.x) > 0.4 || planAt(p.z).course?.type === 'pipe';
   // Hockey stop: hold S on the snow. The skis swing across your line of travel and the uphill edges bite; let go and they
   // swing back and run. A held-over back flip never brakes: S has to be pressed fresh, off the kickers and out of the pipe.
-  const sKey = !AUTO.on && IN.flipB > 0;
+  const sKey = !AUTO.on && (IN.flipB > 0 || PAD.brake > 0);
+  if (sKey) R.brakeAmt = lerp(R.brakeAmt ?? 1, IN.flipB ? 1 : PAD.brake, Math.min(1, dt * 14));   // a trigger brakes as hard as you pull it
   if (!sKey) { R.stopOk = true; R.stopHeld = false; }
-  const wantStop = sKey && R.stopOk && !inPipe && !R.onBox && !R.revert && !onRampAt(p);
+  const wantStop = sKey && R.stopOk && !inPipe && !R.onBox && !R.revert && (PAD.brake > 0 || !onRampAt(p));
   R.stopT = wantStop ? R.stopT + dt : 0;
   const stopping = R.stopT > 0.05;
   if (stopping) R.stopHeld = true;   // this press is a brake until you let go: rolling off a lip with it won't flip you, popping will
@@ -3233,7 +3237,7 @@ function stepRide(dt) {
   R.stop += clamp((stopping ? 1 : 0) - R.stop, -dt * 3.2, dt * 5);
   const hs = sstep(0, 1, R.stop);
   if (hs > 0.01 && spd > 1.5) R.stopDir = Math.atan2(v.x, v.z);
-  const tuckIn = AUTO.on ? AUTO.tuck : IN.down && !stopping ? 1 : 0;   // ↓ crouch: cuts drag and loads the pop
+  const tuckIn = AUTO.on ? AUTO.tuck : stopping ? 0 : Math.max(IN.down, PAD.tuck);   // ↓ crouch: cuts drag and loads the pop
   R.tuck += (tuckIn - R.tuck) * Math.min(1, dt * 5);
   const scrubIn = AUTO.on && AUTO.scrub ? 1 : 0;
   R.scrub += (scrubIn - R.scrub) * Math.min(1, dt * 7);
@@ -3257,7 +3261,7 @@ function stepRide(dt) {
   const clean = (1 - hs) * (1 - R.brk) * (1 - R.scrub) * (1 - 0.8 * R.powder) * (R.onBox || R.revert ? 0 : 1);
   R.psi += yr * dt;
   if (R.stop > 0) {   // swing the skis with a sprung, critically damped turn: quick, never snappy
-    const fwd = stopping ? 1.40 : 0, want = R.sw ? R.stopSide * (Math.PI - fwd) : R.stopSide * fwd;
+    const fwd = stopping ? lerp(0.85, 1.40, R.brakeAmt ?? 1) : 0, want = R.sw ? R.stopSide * (Math.PI - fwd) : R.stopSide * fwd;
     const w0 = stopping ? 9.5 : 8, err = wrapPi(R.stopDir + want - R.psi);
     R.stopW += (err * w0 * w0 - 2 * w0 * R.stopW) * dt;
     R.psi += R.stopW * dt;
@@ -3289,7 +3293,7 @@ function stepRide(dt) {
   v.set(0, 0, 0).addScaledVector(_f, va2).addScaledVector(_l, vl2 * (1 - Math.min(1, k * spd * dt)));
   if (hs > 0) {   // the edges plough off speed along the way you're really going, as hard as the skis are across it
     const sp = v.length(), bite = sp > 0.5 ? Math.abs(Math.sin(R.psi - Math.atan2(v.x, v.z))) : 1;
-    if (sp > 0) v.multiplyScalar(Math.max(0, 1 - hs * bite * lerp(1.22, 0.95, R.powder) * G * _n.y * dt / sp));
+    if (sp > 0) v.multiplyScalar(Math.max(0, 1 - hs * bite * lerp(0.35, 1, R.brakeAmt ?? 1) * lerp(1.22, 0.95, R.powder) * G * _n.y * dt / sp));
     v.applyAxisAngle(_n, steer * (R.sw ? -1 : 1) * 0.45 * hs * Math.min(1, sp / 6) * dt);   // lean on ← → to drift the slide
   }
   // lean into the turn (centripetal)
@@ -3384,9 +3388,9 @@ function takeOff(popped) {
   }
   { const ps = R.psi, rx = Math.cos(ps), rz = -Math.sin(ps);   // leaving a bank or a pipe wall: start tilted like the snow you left
     R.roll = R.lean + Math.asin(clamp(_n.x * rx + _n.z * rz, -1, 1)); }
-  const launchFlip = AUTO.on ? AUTO.flip : IN.flipF - (R.stopHeld ? 0 : IN.flipB);
+  const launchFlip = AUTO.on ? AUTO.flip : clamp(IN.flipF - (R.stopHeld ? 0 : IN.flipB) + PAD.flip, -1, 1);
   R.airSw = !AUTO.on && R.sw;   // took off switch: left/right stay reversed in the air
-  const launchSpin = AUTO.on ? AUTO.spin : (IN.left - IN.right) * (R.airSw ? -1 : 1);
+  const launchSpin = AUTO.on ? AUTO.spin : clamp(IN.left - IN.right + PAD.steer, -1, 1) * (R.airSw ? -1 : 1);
   R.wSig = launchSpin * (popped ? 0.90 : 0.55);
   R.wPhi = launchFlip * (popped ? 0.95 : 0.60)
     + clamp(-R.phi * 0.55, -0.30, 0.30);
@@ -3451,16 +3455,16 @@ function stepAir(dt) {
   R.p.addScaledVector(v, dt);
   // Arrows spin and change body shape; W/S drive flips.
   const A = AUTO.on;
-  const spinIn = A ? AUTO.spin : (IN.left - IN.right) * (R.airSw ? -1 : 1);
-  if (!IN.flipB) R.stopHeld = false;
-  const flipIn = A ? AUTO.flip : (IN.flipF - (R.stopHeld ? 0 : IN.flipB));   // W front flip · S back flip
-  const tuck = A ? AUTO.tuck : IN.down;                   // ↓ tuck: tighter, faster rotation
-  const lay = !A && IN.up && !tuck ? 1 : 0;               // ↑ layout: stretched out and relaxed, slower and floatier
+  const spinIn = A ? AUTO.spin : clamp(IN.left - IN.right + PAD.steer, -1, 1) * (R.airSw ? -1 : 1);
+  if (!IN.flipB && !PAD.brake) R.stopHeld = false;
+  const flipIn = A ? AUTO.flip : clamp(IN.flipF - (R.stopHeld ? 0 : IN.flipB) + PAD.flip, -1, 1);   // W front flip · S back flip
+  const tuck = A ? (AUTO.tuck ? 1 : 0) : Math.max(IN.down, PAD.tuck > 0.12 ? PAD.tuck : 0);                   // ↓ tuck: tighter, faster rotation
+  const lay = !A && !tuck ? Math.max(IN.up, PAD.brake) : 0;               // ↑ layout: stretched out and relaxed, slower and floatier
   R.layout += (lay - R.layout) * Math.min(1, dt * 5);
   R.layPeak = Math.max(R.layPeak || 0, R.layout);
   R.peak = Math.max(R.peak, v.y > 0 ? R.peak + v.y * dt : R.peak);   // how high you went
   if (!A && IN.pop && R.airT < 0.2 && !R.popped) { v.y += 4.6; R.popped = true; R.stopHeld = false; }   // late pop: forgiving off a lip or roller
-  R.tuck += ((tuck ? 1 : 0) - R.tuck) * Math.min(1, dt * 8);
+  R.tuck += (tuck - R.tuck) * Math.min(1, dt * 8);
   const limit = D2R * lerp(270 + 110 * R.tuck, 190, R.layout);
   if (Math.abs(R.wPhi) > 2) { R.flipT += dt; if (R.layout > 0.5) R.layFlipT += dt; }
   if ((_plT -= dt) <= 0) {
@@ -4173,7 +4177,15 @@ function mgWipe() {
 }
 const CONTROLS = [['← →', 'carve · in the air: spin'], ['↓', 'crouch for speed · in the air: tuck (faster flips)'], ['↑', 'in the air: layout — stretched and relaxed'],
   ['Space', 'pop'], ['S', 'hold on the snow: hockey stop · in the air: back flip'], ['W', 'in the air: front flip'], ['E · Q', 'mute grab · japan grab'], ['D · A', 'safety grab · tail grab'], ['Drag', 'look around'], ['R · Esc', 'back to the top · menu']];
-for (const id of ['ctlTitle', 'ctlPause']) $(id).innerHTML = CONTROLS.map(([k, d]) => `<div>${k.split(' ').map(t => /^[A-Za-z←→↑↓]+$|^Space$|^Shift$|^Esc$/.test(t) ? `<kbd>${t}</kbd>` : t).join(' ')}</div><div>${d}</div>`).join('');
+const PADCONTROLS = [['LS', 'carve · in the air: spin, forward / back to flip'], ['RT', 'crouch for speed · in the air: tuck (faster flips)'], ['LT', 'hockey stop · in the air: layout'],
+  ['A', 'pop'], ['X · Y', 'mute grab · japan grab'], ['B · RB', 'safety grab · tail grab'], ['RS', 'look around · click: look ahead'], ['View · Menu', 'back to the top · pause']];
+function showControls() {
+  const row = (k, d, ok) => `<div>${k.split(' ').map(t => ok(t) ? `<kbd>${t}</kbd>` : t).join(' ')}</div><div>${d}</div>`;
+  const html = PAD.on ? PADCONTROLS.map(([k, d]) => row(k, d, t => t !== '·')).join('') : CONTROLS.map(([k, d]) => row(k, d, t => /^[A-Za-z←→↑↓]+$/.test(t))).join('');
+  $('ctlTitle').innerHTML = $('ctlPause').innerHTML = html;
+  $('go').querySelector('small').textContent = PAD.on ? 'A' : 'Enter'; $('hint').textContent = PAD.on ? '☰ menu' : 'ESC menu';
+}
+showControls();
 let ui = 'title', paused = false, toastT = 0;
 function toast(a, b) { $('toast').querySelector('.t1').textContent = a || ''; $('toast').querySelector('.t2').textContent = b || ''; $('toast').style.opacity = 1; toastT = 2.2; }
 function setUI(s) {
@@ -4185,7 +4197,8 @@ function setUI(s) {
   $('dist').classList.toggle('hidden', s !== 'play');
   $('speedo').classList.toggle('hidden', s !== 'play');
   $('map').classList.toggle('hidden', s !== 'play');
-  if (s !== 'play') for (const k in IN) if (typeof IN[k] === 'number') IN[k] = 0;
+  if (s !== 'play') { for (const k in IN) if (typeof IN[k] === 'number') IN[k] = 0; PAD.steer = PAD.tuck = PAD.brake = PAD.flip = 0; PAD.grab = null; }
+  if (s === 'pause') { PAD.sel = 0; document.querySelectorAll('#pause .mi').forEach((b, i) => b.classList.toggle('on', !i)); }
   AUTO.on = s === 'title' || MP_BOT;   // ?bot=1: a practice rider that rides itself
   CAM.mode = s === 'title' ? 'orbit' : 'chase';
   lookReset(); document.body.classList.toggle('riding', s === 'play');
@@ -4197,6 +4210,9 @@ function startRun() {
     const d = document.documentElement;
     if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
     toast('Drop in', '◀ ▶ carve · ▼ crouch · POP at the lip');
+  } else if (PAD.on) {
+    toast('Drop in', 'left stick carve · RT crouch · A pop');
+    setTimeout(() => { if (PAD.on && sfx.on && sfx.ctx?.state === 'suspended') toast('No sound yet', 'click the screen once to turn it on'); }, 2600);
   } else toast('Drop in', '← → carve · ↓ crouch · Space pop');
 }
 function titleDemo() { spawnAt(160 + Math.random() * 400, 16); CAM.snap = true; setUI('title'); }
@@ -4216,6 +4232,68 @@ function act(a) {
   else if (a === 'sound') { sfx.on = !sfx.on; $('sndVal').textContent = sfx.on ? 'On' : 'Off'; }
   else if (a === 'menu') titleDemo();
 }
+/* ============================================================== game controller (Xbox layout; any pad the browser calls "standard") */
+const PADGRAB = { 2: 'mute', 3: 'japan', 1: 'safety', 5: 'tail' };   // X · Y · B · right bumper
+const padZero = () => { PAD.steer = PAD.tuck = PAD.brake = PAD.flip = 0; PAD.grab = null; };
+function padMode(on) {   // show the controls for whatever you last touched
+  if (PAD.on === on) return; PAD.on = on; showControls();
+}
+function rumble(strong, weak, ms) {
+  if (!PAD.on || AUTO.on) return;
+  const g = navigator.getGamepads?.()[PAD.idx]; try { g?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: clamp(strong, 0, 1), weakMagnitude: clamp(weak, 0, 1) })?.catch?.(() => {}); } catch (e) {}
+}
+function pollPad(dt) {
+  if (!navigator.getGamepads) return;
+  const all = [...navigator.getGamepads()].filter(g => g && g.connected && g.mapping === 'standard');
+  const busy = g => g.buttons.some(b => b.pressed || b.value > 0.3) || g.axes.some(a => Math.abs(a) > 0.4);
+  const g = all.find(q => q.index === PAD.idx && busy(q)) || all.find(busy) || all.find(q => q.index === PAD.idx) || all[0];
+  if (!g || !document.hasFocus()) { padZero(); return; }
+  if (g.index !== PAD.idx) { PAD.idx = g.index; PAD.was = g.buttons.map(b => b.pressed); }
+  const val = i => g.buttons[i]?.value || 0, dn = i => !!g.buttons[i]?.pressed || val(i) > 0.5, hit = i => dn(i) && !PAD.was[i];
+  const ax = (i, dz = 0.16) => { const a = g.axes[i] || 0, m = Math.abs(a); return m < dz ? 0 : Math.sign(a) * Math.min(1, (m - dz) / (0.95 - dz)); };
+  const trig = i => { const v = val(i); return v < 0.08 ? 0 : Math.min(1, (v - 0.08) / 0.87); };
+  if (busy(g)) padMode(true);
+  const now = g.buttons.map((b, i) => dn(i));
+  if (ui === 'play' && !AUTO.on) {
+    const x = ax(0), y = g.axes[1] || 0;
+    PAD.steer = -Math.sign(x) * Math.pow(Math.abs(x), 1.35);   // fine control near the middle, everything at the edge
+    PAD.flip = Math.abs(y) < 0.5 ? 0 : -Math.sign(y) * lerp(0.55, 1, clamp((Math.abs(y) - 0.5) / 0.4, 0, 1));   // needs a real push, so carving off a lip never flips you
+    PAD.tuck = trig(7); PAD.brake = trig(6);
+    for (const i in PAD.old) if (!dn(i)) delete PAD.old[i];   // a button still down from the menu does nothing until it's let go
+    PAD.grab = null; for (const i in PADGRAB) if (dn(i) && !PAD.old[i]) PAD.grab = PADGRAB[i];
+    for (const i in PADGRAB) if (hit(i)) { PAD.grab = PADGRAB[i]; R.lastG = GRABS[PADGRAB[i]]; R.lastGT = 0; }
+    if (hit(0)) IN.pop = true;
+    const lx = ax(2), ly = ax(3);
+    if (LOOK.id === null && (lx || ly)) { LOOK.ty -= lx * Math.abs(lx) * 3.4 * dt; LOOK.tp = clamp(LOOK.tp + ly * Math.abs(ly) * 2 * dt, -0.5, 1.15); LOOK.rest = 0; }
+    if (hit(11)) { LOOK.yaw = wrapPi(LOOK.yaw); LOOK.ty = LOOK.tp = 0; LOOK.rest = 9; }
+    if (hit(9)) setUI('pause');
+    else if (hit(8)) act('restart');
+    // feel it: landings, crashes, edges chattering in a hockey stop
+    if (R.state !== PAD.st) { if (R.state === 'wipe') rumble(1, 0.8, 420); else if (R.state === 'ride' && PAD.st === 'air' && R.land > 0.12) rumble(0.25 + R.land * 0.75, 0.3, 90 + 160 * R.land); PAD.st = R.state; }
+    if ((PAD.buzz -= dt) <= 0 && R.state === 'ride' && R.stop > 0.3 && R.speed > 2) { PAD.buzz = 0.1; const f = Math.min(1, R.speed / 22); rumble(0.12 * f, 0.55 * f * (R.brakeAmt ?? 1), 130); }
+  } else {
+    padZero(); PAD.old = {}; now.forEach((d, i) => { if (d) PAD.old[i] = 1; });
+    if (ui === 'title') { if (hit(0) || hit(9)) startRun(); }
+    else if (ui === 'pause') {
+      const it = [...document.querySelectorAll('#pause .mi')], y = g.axes[1] || 0, d = dn(12) || y < -0.6 ? -1 : dn(13) || y > 0.6 ? 1 : 0;
+      if (d && (d !== PAD.navD || (PAD.navT -= dt) <= 0)) { PAD.navT = d !== PAD.navD ? 0.42 : 0.15; PAD.sel = (PAD.sel + d + it.length) % it.length; }
+      PAD.navD = d;
+      if (PAD.on) it.forEach((b, i) => b.classList.toggle('on', i === PAD.sel));
+      if (hit(0)) act(it[PAD.sel].dataset.act); else if (hit(1) || hit(9)) setUI('play');
+    }
+  }
+  PAD.was = now;
+}
+addEventListener('gamepadconnected', e => {
+  if (e.gamepad.mapping === 'standard') toast('Controller connected', 'you\'re good to go');
+  else toast('Controller not recognised', 'this browser can\'t read it properly · try Chrome');
+});
+addEventListener('gamepaddisconnected', e => {
+  if (e.gamepad.index !== PAD.idx) return;
+  const using = PAD.on; padZero(); PAD.idx = -1; PAD.was = []; padMode(false);
+  if (using && ui === 'play' && !AUTO.on) setUI('pause');
+});
+for (const t of ['keydown', 'pointerdown']) addEventListener(t, () => { padMode(false); if (sfx.ctx && sfx.ctx.state === 'suspended') sfx.ctx.resume(); }, true);   // browsers only allow sound after a key or a click: a controller doesn't count
 const KEYMAP = { arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down', w: 'flipF', s: 'flipB', e: 'gMute', q: 'gJapan', d: 'gSafety', a: 'gTail' };
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
@@ -4444,6 +4522,7 @@ function measureCom() {
 let clock = 0, acc = 0, last = performance.now(), fpsAcc = 0, fpsN = 0, qCool = 0;
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
+  pollPad(dt);
   if (!paused) {
     acc += dt;
     while (acc >= STEP) { clock += STEP; if (AUTO.on) autopilot(); stepRider(STEP); acc -= STEP; }
@@ -4506,7 +4585,7 @@ function updateSpeedGauge() {
   el.querySelector('.mk').style.left = pos(v);
   el.querySelector('.v').textContent = `at the lip ${kmh(v)} · ideal ${kmh(w.ideal)} km/h`;
   const s3 = el.querySelector('.s3'), mk = el.querySelector('.mk');
-  if (v < w.min) { s3.textContent = 'too slow · ↓ crouch for speed'; s3.style.color = '#ffd27a'; mk.style.borderTopColor = '#ffd27a'; }
+  if (v < w.min) { s3.textContent = PAD.on ? 'too slow · RT crouch for speed' : 'too slow · ↓ crouch for speed'; s3.style.color = '#ffd27a'; mk.style.borderTopColor = '#ffd27a'; }
   else if (v > w.max) { s3.textContent = 'too fast · hockey stop to slow down'; s3.style.color = '#ff8f7a'; mk.style.borderTopColor = '#ff8f7a'; }
   else { s3.textContent = (Math.abs(v - w.ideal) < 0.12 * (w.max - w.min) ? 'perfect' : 'on speed') + ' · pop at the lip'; s3.style.color = '#8ff0b0'; mk.style.borderTopColor = '#8ff0b0'; }
   if (!SPD.shown) { el.style.opacity = 1; SPD.shown = true; }
