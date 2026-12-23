@@ -28,6 +28,7 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 - **Needs:** finite GS course generation, start countdown, synced start, timing and results screen.
 
 ### 3. Infinite backcountry (co-op)
+- **Status (2026-12-23): first version built.** In `index.html`, map id `back` (`BC`, `bcLayer`, `BCK`, `setWorld`). A graph of lines, new seed per UTC day; riders only see others on the same mountain. Still open: an easy way to join friends (public server).
 - An infinite, generated, beautiful and wild backcountry for friends to explore together.
 - Natural features, powder snow jumps, cliffs and a "really insane and fun" landscape.
 - The goal is exploring and fun, not score.
