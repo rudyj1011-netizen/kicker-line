@@ -5185,7 +5185,6 @@ function takeOff(popped, s0 = 0) {
     + clamp(-R.phi * 0.55, -0.30, 0.30);
   R.grab = null; R.gw = 0; R.gv = 0; R.grabT = 0; R.grabBest = null; R.grabBestT = 0;
   R.airN = (R.airN || 0) + 1; R.popped = popped; R.flipDir = 0; R.layout = 0; R.flipT = 0; R.layFlipT = 0; R.layPeak = 0; R.peak = 0;
-  if (popped) sfx.pop();
   airQuat();
   // Both interpolation endpoints must use the same reference point.
   const offset = comOffset();
@@ -5811,24 +5810,24 @@ function sKey(B, at, f, d, amp, pan = 0, up = 0.012, wrap = true) {   // a soft 
   for (let i = 0; i < N; i++) { let j = o + i; if (j >= n) { if (!wrap) return; j %= n; } const A = c1 * a1 - q1 * a2, D = c2 * b1 - q2 * b2, y = (a1 + b1) * (i < u ? 0.5 - 0.5 * Math.cos(Math.PI * i / u) : 1); a2 = a1; a1 = A; b2 = b1; b1 = D; B[0][j] += y * gl; if (B[1]) B[1][j] += y * gr; }
 }
 const hzOf = m => 440 * Math.pow(2, (m - 69) / 12);
-const SOUNDS = {   // out on the hill it's snow and nothing else; indoors it's round and low, and a fire that really crackles
+const SOUNDS = {   // out on the hill it's snow, a slight breeze and nothing else; indoors it's round and low, and a fire that really crackles
   // ---- the snow
-  glide() { const T = 6.7, B = sNew(T), w = sWander(T, 0.5, 0.88, 1.10); sHiss(B, 110, 480, 0.9, w); sHiss(B, 420, 1500, 0.42, w); sSnow(B, 2600, 700, 2000, 1.1, 2, 5, 0.22, w, 0.12); return sLevel(B, 0.13); },
-  carve() { const T = 5.9, B = sNew(T), e = sWander(T, 0.7, 0.86, 1.12); sHiss(B, 130, 620, 1.0, e); sHiss(B, 520, 2000, 0.55, e); sSnow(B, 4200, 800, 2800, 1.1, 1.6, 4, 0.30, e, 0.13); return sLevel(B, 0.14); },
-  scrape() { const T = 4.9, B = sNew(T), e = sWander(T, 7, 0.78, 1.16); sHiss(B, 100, 520, 1.3, e); sHiss(B, 420, 1900, 0.62, e); sSnow(B, 3400, 600, 2400, 1.1, 2, 6, 0.34, e, 0.16); return sLevel(B, 0.15); },
+  glide() { const T = 6.7, B = sNew(T), w = sWander(T, 0.5, 0.88, 1.10); sHiss(B, 110, 480, 0.8, w); sHiss(B, 420, 1500, 0.36, w); sSnow(B, 6000, 900, 3600, 1.2, 1.2, 3.5, 0.34, w, 0.18); return sLevel(B, 0.13); },   // a flat ski: low, with a fine grain running under it
+  carve() { const T = 5.9, B = sNew(T), e = sWander(T, 0.9, 0.84, 1.14); sHiss(B, 1700, 8000, 0.55, e); sHiss(B, 420, 1900, 0.42, e); sHiss(B, 90, 320, 1.0, e); sSnow(B, 14000, 2400, 12000, 1.6, 0.6, 2.0, 1.0, e, 0.27); return sLevel(B, 0.16); },   // an edge cutting packed snow: thousands of small crystals breaking
+  scrape() {   // skis going sideways: the edges catch and let go some twenty times a second
+    const T = 3.4, B = sNew(T), hit = []; for (let t = 0; t < T - 0.02;) { hit.push([t, 0.45 + 0.75 * sRnd()]); t += 0.030 + 0.034 * sRnd(); }
+    const E = new Float32Array(Math.round(T * 1000)); for (const [t, a] of hit) for (let i = 0; i < 70; i++) { const k = Math.floor(t * 1000 + i) % E.length; E[k] = Math.max(E[k], a * Math.exp(-i / 24)); } const e = t => 0.70 + 0.26 * E[Math.floor(t * 1000) % E.length];
+    sSnow(B, 11000, 1100, 8500, 1.5, 0.6, 3, 1, e, 0.24); sSnow(B, 1400, 420, 1900, 2, 3, 8, 0.7, e, 0.25, 0.5); sHiss(B, 500, 3600, 0.75, e); sHiss(B, 70, 280, 2.0, e); return sLevel(B, 0.17); },
   powder() { const T = 6.3, B = sNew(T), w = sWander(T, 0.7, 0.84, 1.13); sHiss(B, 90, 620, 1.0, w); sHiss(B, 500, 1500, 0.22, w); return sLevel(B, 0.14); },
   // ---- the air
-  wind() { const T = 13.7, B = sNew(T), a = sWander(T, 0.2, 0.78, 1.10); sHiss(B, 80, 230, 1.0, a); sHiss(B, 160, 420, 0.4, a); return sLevel(B, 0.13); },   // barely there
-  // ---- steel and plastic
-  steel() { const T = 3.1, B = sNew(T), w = sWander(T, 9, 0.75, 1.12); sHiss(B, 260, 1300, 1, w); for (const [f, a] of [[392, 0.7], [588, 0.8], [880, 0.5], [1176, 0.25]]) sSnow(B, 60, f * 0.99, f * 1.01, 50, 40, 90, a * 0.6, w, 0.2, 0.3); return sLevel(B, 0.12); },
-  plastic() { const T = 3.3, B = sNew(T), w = sWander(T, 9, 0.75, 1.12); sHiss(B, 160, 900, 1, w); sHiss(B, 60, 200, 1.0, w); return sLevel(B, 0.13); },
+  wind() { const T = 17.3, B = sNew(T), a = sWander(T, 0.26, 0.50, 1.25), b = sWander(T, 0.32, 0.35, 1.3); sHiss(B, 85, 250, 1.0, a); sHiss(B, 180, 520, 0.42, b); return sLevel(B, 0.14); },   // a slight breeze that comes and goes
   // ---- one at a time
-  ...Object.fromEntries([0, 1, 2].map(k => ['spray' + k, () => { const B = sNew(0.8), e = t => sHit(t, 0, 0.06 + 0.012 * k, 0.12); sHiss(B, 260, 1500, 1.0, e); sHiss(B, 900, 2600, 0.32, e); sSnow(B, 3600, 800, 2600, 1.1, 1.5, 4, 0.16, e, 0.15, 0.8); return sPeak(B, 0.6, 0.3); }])),
+  ...Object.fromEntries([0, 1, 2].map(k => ['spray' + k, () => { const B = sNew(0.85), e = t => sHit(t, 0, 0.040 + 0.01 * k, 0.10) + 0.22 * sHit(t, 0.12, 0.1, 0.16); sSnow(B, 16000, 1300, 9500, 1.5, 0.4, 2.4, 0.4, e, 0.35, 0.9); sSnow(B, 1500, 500, 2200, 1.8, 2, 8, 0.45, e, 0.35); sHiss(B, 500, 3800, 0.6, e); return sPeak(B, 0.7, 0.25); }])),   // snow thrown off an edge
+  // coming down: no thump, only snow giving way. Groomed snow is packed: short, with a crumble in it. Powder is deep: a slow breath out, and the bits settling after
+  ...Object.fromEntries([0, 1, 2].map(k => ['poofG' + k, () => { const B = sNew(0.75), e = t => sHit(t, 0, 0.010 + 0.003 * k, 0.060) + 0.20 * sHit(t, 0.05, 0.04, 0.11); sHiss(B, 110, 620, 1.7, e); sHiss(B, 500, 2300, 0.60, e); sSnow(B, 8000, 900, 4600, 1.3, 0.8, 3, 0.24, e, 0.25, 0.7); return sPeak(B, 0.75, 0.2); }])),
+  ...Object.fromEntries([0, 1, 2].map(k => ['poofP' + k, () => { const B = sNew(1.5), e = t => sHit(t, 0, 0.040 + 0.008 * k, 0.17) + 0.25 * sHit(t, 0.14, 0.12, 0.24), f = t => sHit(t, 0.16, 0.16, 0.26); sHiss(B, 55, 340, 2.1, e); sHiss(B, 260, 1150, 0.62, e); sSnow(B, 2600, 900, 3200, 1.1, 1.2, 4, 0.13, f, 0.2, 0.9); return sPeak(B, 0.75, 0.4); }])),
   ...Object.fromEntries([0, 1, 2, 3, 4].map(k => ['step' + k, () => { const B = sNew(0.46), b = 0.10 + 0.018 * k, e = t => sHit(t, 0, 0.016, 0.035) + 0.7 * sHit(t, b, 0.03, 0.045); sHiss(B, 90, 420, 1.5, e); sHiss(B, 380, 1500, 0.5, e); sSnow(B, 5200, 550, 2300 + 90 * k, 1.4, 1.4, 5, 0.30, e, 0.28, 0.4); return sPeak(B, 0.7, 0.1); }])),   // a boot in cold snow: the heel packs it, the toe follows
   ...Object.fromEntries([0, 1, 2, 3].map(k => ['wood' + k, () => { const B = sNew(0.4), f = 112 + 10 * k; sThud(B, 0, f * 1.2, f, 0.035, 0.9); sRing(B, 0.001, [[f * 2.7, 0.35, 0.024], [f * 4.3, 0.14, 0.014]], 0.8); sRing(B, 0.08 + 0.012 * k, [[f * 3.1, 0.22, 0.018]], 0.5); return sPeak(B, 0.65, 0.08); }])),
-  gate() { const B = sNew(0.5); sThud(B, 0, 170, 95, 0.055, 0.9); sRing(B, 0, [[262, 0.4, 0.04], [524, 0.14, 0.025]], 0.5); sHiss(B, 200, 1200, 0.5, t => sHit(t, 0, 0.01, 0.05)); return sPeak(B, 0.6, 0.15); },   // a plastic pole, brushed aside
-  clank() { const B = sNew(1.2); sThud(B, 0, 180, 110, 0.05, 0.9); for (const [t, f, a, p] of [[0, 294, 0.5, -0.2], [0, 440, 0.34, 0.2], [0.02, 588, 0.14, 0]]) sKey(B, t, f, 0.15, a, p, 0.005, false); sHiss(B, 200, 1100, 0.4, t => sHit(t, 0, 0.012, 0.05)); return sPeak(B, 0.6, 0.3); },
-  thunk() { const B = sNew(0.5); sThud(B, 0, 170, 105, 0.055, 1); sRing(B, 0, [[262, 0.3, 0.04], [520, 0.1, 0.02]], 0.7); return sPeak(B, 0.65, 0.12); },
   bind() { const B = sNew(0.4); for (const [t, a, k] of [[0.0, 0.5, 1.1], [0.09, 1, 1]]) { sThud(B, t, 210 * k, 140, 0.022, 0.7 * a); sRing(B, t, [[420 * k, 0.4, 0.018], [840 * k, 0.2, 0.010], [1500 * k, 0.08, 0.006]], a); } return sPeak(B, 0.6, 0.08); },
   skis() { const B = sNew(0.6); for (const [t, a, p] of [[0, 1, -0.2], [0.06, 0.55, 0.2], [0.13, 0.3, 0]]) { sThud(B, t, 190, 130, 0.03, 0.5 * a); sRing(B, t, [[265, 0.5, 0.032], [530, 0.25, 0.02], [1060, 0.06, 0.01]], a, p); } return sPeak(B, 0.55, 0.1); },
   // ---- the lodge
@@ -5869,11 +5868,11 @@ SND.todo = Object.keys(SOUNDS);
 function sBake(ms) { const t0 = performance.now(); while (SND.todo.length && performance.now() - t0 < ms) { const k = SND.todo.shift(); SND.hash = hashStr(k) | 1; SND.raw[k] = SOUNDS[k](); } return !SND.todo.length; }
 setTimeout(function go() { if (!sBake(4)) setTimeout(go, 60); }, 1200);   // a sound at a time while the title screen's up
 const sfx = { ctx: null, on: true, music: true, L: {}, buf: {}, other: 0, room: 0 };
-const LOOPS = { glide: 1, carve: 1, scrape: 1, powder: 1, wind: 1, steel: 1, plastic: 1, mate: 1, hush: 0, fire: 0, tune: 0, calm: 0 };
+const LOOPS = { glide: 1, carve: 1, scrape: 1, powder: 1, wind: 1, mate: 1, hush: 0, fire: 0, tune: 0, calm: 0 };
 function sBuf(k) { if (!sfx.buf[k]) { if (!SND.raw[k]) { SND.hash = hashStr(k) | 1; SND.raw[k] = SOUNDS[k](); SND.todo = SND.todo.filter(q => q !== k); } const R = SND.raw[k], b = sfx.ctx.createBuffer(R.length, R[0].length, SND.SR); R.forEach((x, i) => b.copyToChannel(x, i)); sfx.buf[k] = b; } return sfx.buf[k]; }
 function sLoop(k) {   // a loop with a tone control, a level and a place; two copies out of step, so you never hear it come round
   const c = sfx.ctx, b = sBuf(k === 'mate' ? 'carve' : k), lp = c.createBiquadFilter(), hp = c.createBiquadFilter(), g = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : c.createGain(); lp.type = 'lowpass'; lp.frequency.value = 18000; lp.Q.value = 0.3; hp.type = 'highpass'; hp.frequency.value = 20; hp.Q.value = 0.3; g.gain.value = 0;
-  const S = (k === 'tune' || k === 'calm' || k === 'hush' ? [1] : [1, 0.89]).map(r => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.playbackRate.value = r; s.connect(lp); s.start(0, Math.random() * b.duration); return [s, r]; }); lp.connect(hp); hp.connect(g); g.connect(pan); pan.connect(k === 'fire' ? sfx.clear : sfx.bus); if (k !== 'wind' && k !== 'calm') pan.connect(sfx.send); return sfx.L[k] = { S, lp, hp, g, pan };
+  const S = (k === 'tune' || k === 'calm' || k === 'hush' ? [1] : [1, 0.89]).map(r => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.playbackRate.value = r; s.connect(lp); s.start(0, Math.random() * b.duration); return [s, r]; }); lp.connect(hp); hp.connect(g); g.connect(pan); pan.connect(k === 'fire' ? sfx.clear : k === 'carve' || k === 'scrape' ? sfx.crisp : sfx.bus); if (k !== 'wind' && k !== 'calm') pan.connect(sfx.send); return sfx.L[k] = { S, lp, hp, g, pan };
 }
 function audioInit() {
   if (sfx.ctx) return;
@@ -5881,7 +5880,7 @@ function audioInit() {
     const c = sfx.ctx = new (window.AudioContext || window.webkitAudioContext)();
     // everything goes through a gentle limiter; some of it also out into the trees, or round the room
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 5; lim.knee.value = 10; lim.attack.value = 0.004; lim.release.value = 0.16; sfx.master = c.createGain(); sfx.master.gain.value = 0.95; const air = c.createBiquadFilter(), top = c.createBiquadFilter(); air.type = 'highshelf'; air.frequency.value = 2600; air.gain.value = -7; top.type = 'lowpass'; top.frequency.value = 7000; top.Q.value = 0.4; sfx.master.connect(air); air.connect(top); top.connect(lim); lim.connect(c.destination);
-    sfx.bus = c.createGain(); sfx.bus.connect(sfx.master); sfx.clear = c.createGain(); sfx.clear.connect(c.destination); sfx.send = c.createGain(); sfx.send.gain.value = 1;
+    sfx.bus = c.createGain(); sfx.bus.connect(sfx.master); sfx.clear = c.createGain(); sfx.clear.connect(c.destination); sfx.crisp = c.createGain(); { const f = c.createBiquadFilter(), q = c.createBiquadFilter(); f.type = 'highshelf'; f.frequency.value = 5000; f.gain.value = -2.5; q.type = 'lowpass'; q.frequency.value = 12500; q.Q.value = 0.4; sfx.crisp.connect(f); f.connect(q); q.connect(lim); } sfx.send = c.createGain(); sfx.send.gain.value = 1;
     const ir = (sec, f) => { const b = c.createBuffer(2, Math.round(sec * c.sampleRate), c.sampleRate); for (let q = 0; q < 2; q++) f(b.getChannelData(q)); return b; }, verb = b => { const v = c.createConvolver(), g = c.createGain(); v.buffer = b; g.gain.value = 0; sfx.send.connect(v); v.connect(g); g.connect(sfx.master); return g; };
 sfx.woods = verb(ir(0.45, d => { let y = 0; for (let i = 0; i < d.length; i++) { const t = i / c.sampleRate; y += 0.10 * ((Math.random() * 2 - 1) * Math.exp(-t * 14) * Math.min(1, t / 0.02) - y); d[i] = y; } }));   // out of doors: next to nothing
     sfx.hall = verb(ir(0.8, d => { let y = 0; for (let i = 0; i < d.length; i++) { const t = i / c.sampleRate; y += 0.16 * ((Math.random() * 2 - 1) * Math.exp(-t * 8.5) * Math.min(1, t / 0.006) - y); d[i] = y; } }));
@@ -5891,7 +5890,7 @@ sfx.woods = verb(ir(0.45, d => { let y = 0; for (let i = 0; i < d.length; i++) {
 const sSet = (p, v, k = 0.05) => p.setTargetAtTime(v, sfx.ctx.currentTime, k);
 sfx.loop = (k, v, rate = 1, tone = 18000, pan = 0, k2 = 0.05) => { const L = sfx.L[k] || (v > 0.001 ? sLoop(k) : null); if (!L) return; sSet(L.g.gain, v * (sfx.on && !paused ? 1 : 0), k2); if (v > 0.001) { for (const [s, r] of L.S) sSet(s.playbackRate, r * rate, 0.08); sSet(L.lp.frequency, Math.min(20000, tone), 0.06); if (L.pan.pan) sSet(L.pan.pan, clamp(pan, -1, 1), 0.08); } };
 sfx.play = (k, v = 1, rate = 1, pan = 0, after = 0, tone = 0) => {   // one sound, once
-  if (!sfx.ctx || !sfx.on || v < 0.004) return; const c = sfx.ctx, t = c.currentTime + after, s = c.createBufferSource(), g = c.createGain(); s.buffer = sBuf(k); s.playbackRate.value = rate; g.gain.value = v; let o = s; if (tone) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = tone; s.connect(f); o = f; } o.connect(g); let e = g; if (pan && c.createStereoPanner) { e = c.createStereoPanner(); e.pan.value = clamp(pan, -1, 1); g.connect(e); } e.connect(sfx.bus); e.connect(sfx.send); s.start(t);
+  if (!sfx.ctx || !sfx.on || v < 0.004) return; const c = sfx.ctx, t = c.currentTime + after, s = c.createBufferSource(), g = c.createGain(); s.buffer = sBuf(k); s.playbackRate.value = rate; g.gain.value = v; let o = s; if (tone) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = tone; s.connect(f); o = f; } o.connect(g); let e = g; if (pan && c.createStereoPanner) { e = c.createStereoPanner(); e.pan.value = clamp(pan, -1, 1); g.connect(e); } e.connect(/^(spray|poof)/.test(k) ? sfx.crisp : sfx.bus); e.connect(sfx.send); s.start(t);
 };
 const sAny = (k, n) => k + Math.floor(Math.random() * n), sOff = (a = 0.08) => 1 + (Math.random() * 2 - 1) * a;
 sfx.at = (k, x, y, z, v = 1, rate = 1, reach = 5) => { _sv.set(x, y, z).sub(camera.position); const d = _sv.length(); if (d > reach * 9) return; const p = _sv.dot(_sr.set(1, 0, 0).applyQuaternion(camera.quaternion)) / Math.max(1.5, d); sfx.play(k, v / (1 + (d / reach) ** 2), rate, p * 0.8); };   // ...from somewhere
@@ -5903,12 +5902,11 @@ sfx.update = () => {
   const s = R.speed, ride = R.state === 'ride' ? 1 : 0, fly = R.state === 'air' ? 1 : 0, foot = R.state === 'walk', k = Math.min(1, s / 24), e = Math.abs(R.edge), pw = clamp(R.powder, 0, 1), hard = 1 - 0.88 * pw, calmT = sfx.ctx.currentTime - (sfx.down ?? -9), slide = clamp(R.skid * 0.42 * sstep(0.5, 2.2, calmT) + R.scrub * 0.6 + Math.abs(R.stop) * 1.0, 0, 1) * Math.min(1, s / 9), sd = Math.sign(R.edge), inn = sfx.room;
   // on edge, the hiss climbs and tears: it's the pressure under the ski that you hear, so it follows speed and how far he's laid over
   const press = (0.45 + 0.55 * sstep(0.2, 1.6, calmT)) * ride * Math.pow(e, 1.35) * Math.pow(k, 1.1) * (1 + 0.5 * Math.min(1, Math.abs(R.lean) / 0.9)) * (1 - 0.55 * Math.min(1, slide));
-  sfx.loop('glide', ride * hard * (0.018 * Math.min(1, s / 1.5) + 0.21 * Math.pow(k, 0.9)) * (1 - 0.45 * e) * (1 - 0.6 * Math.min(1, slide)), 0.80 + 0.20 * k, 900 + 1300 * k, 0, 0.16);
-  sfx.loop('carve', hard * 0.60 * press, 0.84 + 0.18 * k + 0.05 * e, 1300 + 1900 * k, -0.30 * sd * e, 0.07);
-  sfx.loop('scrape', ride * (hard * 0.92 + 0.10) * 0.42 * slide * (0.35 + 0.65 * k), 0.82 + 0.26 * k, 1200 + 1900 * k * hard, 0.12 * sd, 0.06);
+  sfx.loop('glide', ride * hard * (0.022 * Math.min(1, s / 1.5) + 0.24 * Math.pow(k, 0.9)) * (1 - 0.45 * e) * (1 - 0.6 * Math.min(1, slide)), 0.80 + 0.20 * k, 1300 + 1900 * k, 0, 0.16);
+  sfx.loop('carve', hard * 0.47 * press, 0.78 + 0.28 * k + 0.08 * e, 4200 + 5800 * k, -0.38 * sd * e, 0.04);
+  sfx.loop('scrape', ride * (hard * 0.92 + 0.10) * 0.60 * slide * (0.35 + 0.65 * k), 0.78 + 0.36 * k, 2200 + 5000 * k * hard, 0.12 * sd, 0.05);
   sfx.loop('powder', ride * pw * (0.06 * Math.min(1, s / 2) + 0.85 * Math.pow(k, 0.9)) * (0.8 + 0.45 * e + 0.5 * slide), 0.82 + 0.24 * k, 700 + 1300 * k + 500 * e, -0.2 * sd * e, 0.08);
-  sfx.loop('wind', (1 - inn) * (0.012 + 0.05 * Math.pow(Math.min(1.2, s / 30), 1.5)), 0.94 + 0.08 * k, 340 + 260 * k, 0, 0.9);
-  const rl = R.state === 'rail' ? Math.min(1, s / 11) : 0, bx = RL.f?.box; sfx.loop('steel', rl * (bx ? 0.05 : 0.50), 0.88 + 0.16 * k, 3200, 0, 0.05); sfx.loop('plastic', rl * (bx ? 0.60 : 0.18), 0.88 + 0.2 * k, 2200, 0, 0.05);
+  sfx.loop('wind', (1 - inn) * (0.045 + 0.080 * Math.pow(Math.min(1.2, s / 30), 1.5)), 0.94 + 0.08 * k, 360 + 280 * k, 0, 0.9);
   // friends nearby: hear them come past
   let v = 0, p = 0; for (const [, o] of mates()) { const q = o.sk.root.position; _sv.copy(q).sub(camera.position); const d = _sv.length(), f = o.A.foot ? 0 : Math.min(1, (o.A.speed || 0) / 20) * (1 - (o.A.air || 0)) * 0.55 / (1 + (d / 5) ** 2); if (f > v) { v = f; p = _sv.dot(_sr.set(1, 0, 0).applyQuaternion(camera.quaternion)) / Math.max(2, d); } } sfx.loop('mate', v * 0.8, 0.95, 2400, p * 0.8, 0.1);
   // each new edge bites with a little spray of its own; a hockey stop throws a sheet
@@ -5917,11 +5915,11 @@ sfx.update = () => {
   sSet(sfx.woods.gain, (1 - inn) * 0.10, 0.2); sSet(sfx.hall.gain, inn * 0.4, 0.2);
   const mod = _LH && _LH.modern, mus = sfx.music ? 1 : 0; sfx.loop('hush', inn > 0.02 ? 0.8 * inn : 0, 1, 3000, 0, 0.2); sfx.loop('fire', 1.3 * (sfx.hearth || 0), 1, 3200 + 11000 * Math.min(1, 1.6 * (sfx.hearth || 0)), 0.8 * (sfx.hearthP || 0), 0.15); sfx.loop('tune', inn > 0.02 && !mod ? 0.42 * inn * mus : 0, 1, 700 + 2600 * inn * inn, 0, 0.2); sfx.loop('calm', mod && inn > 0.02 ? mus * 0.50 * inn : 0, 1, 1500 + 1500 * inn, 0, 0.4);
 };
-sfx.land = vn => { if (vn > 2.5 && sfx.ctx) sfx.down = sfx.ctx.currentTime; };   // coming down makes no noise of its own: the snow under the skis simply comes back in
-sfx.pop = () => sfx.play(sAny('spray', 3), 0.16, 1.15 * sOff(0.09));   // just the snow it kicks up
-sfx.clank = v => sfx.play(RL.f?.box ? 'thunk' : 'clank', 0.9 * v, sOff(0.06));   // skis meeting steel (or plastic)
-sfx.good = v => sfx.play('good', 0.45 + 0.35 * v);
-sfx.wipe = () => { sfx.play('spray1', 0.55, 0.72); let t = 0.16; for (let i = 0; i < 5; i++) { sfx.play(sAny('spray', 3), 0.42 * Math.pow(0.76, i), 0.7 + 0.35 * Math.random(), Math.random() - 0.5, t); t += 0.14 + 0.13 * Math.random(); } };   // tumbling through snow, and only snow
+sfx.land = (vn, v0 = 1) => {   // a poof, and which one is down to the snow right where you come down
+  if (!sfx.ctx) return; if (vn > 2.5) sfx.down = sfx.ctx.currentTime; const v = v0 * (0.10 + 0.90 * Math.pow(clamp(vn / 12, 0, 1), 0.8)), pw = clamp(offp(R.p.x, R.p.z), 0, 1), r = 1.10 - 0.20 * clamp(vn / 12, 0, 1);
+  sfx.play(sAny('poofG', 3), 0.62 * v * Math.sqrt(1 - pw), r * sOff(0.05)); sfx.play(sAny('poofP', 3), 0.80 * v * Math.sqrt(pw), r * sOff(0.05));
+};
+sfx.wipe = () => { sfx.land(9); let t = 0.2; const pw = offp(R.p.x, R.p.z) > 0.5; for (let i = 0; i < 4; i++) { sfx.play(sAny(pw ? 'poofP' : 'poofG', 3), 0.40 * Math.pow(0.72, i), 0.85 + 0.25 * Math.random(), Math.random() - 0.5, t); t += 0.17 + 0.14 * Math.random(); } };   // tumbling: the same poofs, dying away
 
 /* ============================================================== rails and boxes
    Come down anywhere near one and the skis find it and swing sideways. Then it's one line: gravity and a little friction run
@@ -5962,7 +5960,7 @@ function railOn(f, dx) {
   RL.goal += Math.sign(RL.fwd - RL.goal) * 0.1; RL.n = again ? RL.n : (RL.n || 0) + 1;
   parkRailOn(f, spin, flips, again);
   Object.assign(R, { state: 'rail', land: clamp(hit / 8, 0.15, 0.7), lean: 0, edge: 0, skid: 0, brk: 0, set: 0, stop: 0, stopW: 0, stopT: 0, grab: null, gw: 0, gv: 0, revert: 0, unw: 0, sw: false, fromRail: null, jib: false });
-  sfx.clank(clamp(0.25 + hit / 14, 0.2, 0.7)); rumble(0.35, 0.6, 90);
+  rumble(0.35, 0.6, 90);
   trackLast[0] = trackLast[1] = null;
   stepRail(STEP);
 }
@@ -6072,7 +6070,7 @@ function parkFinish() {
   const best = getBest('park'), nb = PK.score > 0 && (best === null || PK.score > best); if (nb) setBest('park', PK.score);
   $('dTitle').textContent = 'Slopestyle'; $('dScore').textContent = PK.score.toLocaleString(); $('dBest').textContent = nb ? (best === null ? 'First score on the board' : `New best · was ${best.toLocaleString()}`) : `Best ${(best || 0).toLocaleString()}`; $('dBest').classList.toggle('nb', nb); { const n = tokAdd(PK.score); if (n) $('dBest').textContent += ` · +${usd(n)}`; }
   $('dList').replaceChildren(...PK.list.flatMap(t => { const a = document.createElement('span'), b = document.createElement('b'); a.textContent = t.name; b.textContent = (t.pts > 0 ? '+' : t.pts < 0 ? '−' : '') + Math.abs(t.pts).toLocaleString(); return [a, b]; }));
-  sfx.good(nb ? 1 : 0.6); parkBest(); $('mg').style.opacity = $('toast').style.opacity = 0; toastT = 0; setUI('done');
+  parkBest(); $('mg').style.opacity = $('toast').style.opacity = 0; toastT = 0; setUI('done');
 }
 function parkBest() { const b = getBest('park'); $('parkBest').textContent = b ? ` · best ${b.toLocaleString()}` : ''; }
 function parkHud() {
@@ -6223,7 +6221,7 @@ function raceStep(dt) {
 }
 function polesHit(G, x0, z0) {   // poles are hinged: ski right through them
   const p = R.p, z = p.z, x = p.x; if (R.state === 'wipe') return;
-  for (const g of G) if (z0 < g.z && z >= g.z) { const xc = lerp(x0, x, clamp((g.z - z0) / Math.max(1e-6, z - z0), 0, 1)); [g.xp, g.xo].forEach((q, i) => { if (Math.abs(xc - q) < 0.85 && p.y - terrainH(q, g.z, true) < 2) { g.w[i] = 5 + R.speed * 0.45; sfx.play('gate', 0.35 + 0.3 * Math.min(1, R.speed / 22), sOff(0.1), i ? 0.2 : -0.2); rumble(0.3, 0.5, 70); if (G !== GSC.gates) SLN.hit = 1; } }); }
+  for (const g of G) if (z0 < g.z && z >= g.z) { const xc = lerp(x0, x, clamp((g.z - z0) / Math.max(1e-6, z - z0), 0, 1)); [g.xp, g.xo].forEach((q, i) => { if (Math.abs(xc - q) < 0.85 && p.y - terrainH(q, g.z, true) < 2) { g.w[i] = 5 + R.speed * 0.45; rumble(0.3, 0.5, 70); if (G !== GSC.gates) SLN.hit = 1; } }); }
 }
 function polesSwing(G, dt) {   // and spring back up
   for (const g of G) for (let i = 0; i < 2; i++) if (g.a[i] || g.w[i]) {
@@ -6241,7 +6239,7 @@ function raceNets(dt) { const p = R.p; if (p.z < 4 || Math.abs(p.x - cx(p.z)) <=
 function netCatch(dt, X, m, wide) {   // the nets catch you: they cost speed, never the run
   const p = R.p, v = R.v, l = Math.hypot(1, m), d = (p.x - X) / l, lim = wide / l;
   const s = Math.sign(d), nx = s / l, nz = -s * m / l, vn = v.x * nx + v.z * nz; p.x -= s * (Math.abs(d) - lim) * l; if (R.state === 'ride') p.y = terrainH(p.x, p.z, true);
-  if (vn > 0) { v.x -= 1.15 * vn * nx; v.z -= 1.15 * vn * nz; v.multiplyScalar(1 - Math.min(0.45, vn * 0.05)); if (RC.netT <= 0 && vn > 1.5) { RC.netT = 0.5; sfx.play(sAny('spray', 3), 0.35, 0.9); burst(p, v, 14, 1); rumble(0.5, 0.4, 140); } }
+  if (vn > 0) { v.x -= 1.15 * vn * nx; v.z -= 1.15 * vn * nz; v.multiplyScalar(1 - Math.min(0.45, vn * 0.05)); if (RC.netT <= 0 && vn > 1.5) { RC.netT = 0.5; sfx.land(vn + 2, 0.7); burst(p, v, 14, 1); rumble(0.5, 0.4, 140); } }
   if (R.state === 'ride') R.psi += wrapPi(Math.atan2(m, 1) - s * 0.06 + (R.sw ? Math.PI : 0) - R.psi) * Math.min(1, dt * 9);
 }
 function raceRespawn(z) {   // the clock doesn't stop: back up on the racing line and go
@@ -6250,7 +6248,7 @@ function raceRespawn(z) {   // the clock doesn't stop: back up on the racing lin
 function raceFinish() {
   RC.done = true; RC.on = false; const tt = raceTime(), best = getBest(BI ? 'biath' : 'race'), nb = best === null || tt < best; RC.tt = tt; RC.ref = raceBestSplits().slice(); RC.best = best; RC.nb = nb; RC.sp.push(tt);
   if (nb) { setBest(BI ? 'biath' : 'race', tt.toFixed(3)); raceRef = RC.sp.slice(); try { localStorage.setItem(RACE_SPLITS + (BI ? '_biathlon' : ''), JSON.stringify(raceRef)); } catch (e) { /* not kept */ } }
-  mpSay({ k: 'fin', tt: +tt.toFixed(3) }); raceCard(); sfx.good(nb ? 1 : 0.6); bestLabels(); $('mg').style.opacity = $('toast').style.opacity = 0; toastT = 0; setUI('done');
+  mpSay({ k: 'fin', tt: +tt.toFixed(3) }); raceCard(); bestLabels(); $('mg').style.opacity = $('toast').style.opacity = 0; toastT = 0; setUI('done');
 }
 function raceCard() {   // the finish card; filled in again when a friend comes down
   $('dTitle').textContent = BI ? 'Biathlon' : 'Giant Slalom'; $('dScore').textContent = clockT(RC.tt);

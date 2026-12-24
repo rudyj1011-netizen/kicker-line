@@ -13,7 +13,7 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 
 - **Course:** flag `BI`, map id `biath`. It is a race (`GS` is on too), so the clock, splits, nets, finish, mini map and results card are the Giant Slalom ones. Pitch, bends and rollers are in `BI_PITCH`, `BI_LEAN` and `BI_ROLL`; the two ranges are in `BIR` (position, target size). Targets are 40 m away on the rider's left. Auto-skating is faster on this map only, so the flat ranges don't drag.
 - **Rifle:** all state in `BIA` (`st`: go, up, aim, down). `biaUse` takes it out or puts it away, `biaFire` shoots, `biaStep` runs sway, pulse and breath, `biaCamera` blends from the chase camera to the sights. `BI_PEN` is the 10 s per target left standing; skipping a range costs all five.
-- **Sound:** landing and pop thumps are gone, and so are chimes while riding. The fire (`fire`) skips the master filter (`sfx.clear`), which is what made it muffled.
+- **Sound on the slopes (owner's rule, Dec 24):** carving, ski on snow, landing poofs and a slight breeze, nothing else. No rail, gate, takeoff, thump or chime sounds; the rifle is the one exception. `sfx.land` mixes `poofG` (groomed) and `poofP` (powder) by the snow at the landing spot. Carve, scrape, spray and poofs go through `sfx.crisp`, past the master filters that made them dull; wind and glide stay on the dark bus. The fire (`fire`) skips the master filter (`sfx.clear`), which is what made it muffled.
 - **Open:** the owner has not played it yet. Tune sway, target size, penalty and course length from their notes.
 
 ## Parks, rails, trails and skis, pass 2 (built Dec 23, 2026)

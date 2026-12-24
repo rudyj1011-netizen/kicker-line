@@ -32,7 +32,7 @@ Choose a 2D line from the level select, or open `classic.html?map=line|copper|bi
 | Controller | hold LT | X | left or right stick | LT | RT or A |
 | Phone | hold STOP | RIFLE | drag | hold FIRE | let go of FIRE |
 
-**Sound.** All generated in code, and kept soft. Outside it's only snow, wind and gear; music plays in the lodges, with its own on/off in the pause menu.
+**Sound.** All generated in code, and kept soft. On the slopes it's only snow and a slight breeze: crisp edges in a turn, a quiet glide, and a poof when you land, short on groomed snow and deep in powder (plus the rifle in Biathlon). Music plays in the lodges, with its own on/off in the pause menu.
 
 **Chairlifts** are short, with a station at each end. A few cross a trail right through the gap of a big jump: clear the cable for a bonus.
 
