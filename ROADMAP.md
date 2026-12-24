@@ -9,6 +9,13 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 - **Riding feel is sacred.** Don't change how riding feels (carving, pop, air, landing physics) as a side effect of mode work.
 - **Minimal HUD.** No HUD beyond the minigame popups, the kicker speed gauge, and anything a mode below explicitly asks for, such as mode 4's distance counter.
 
+## Biathlon, experimental (built Dec 24, 2026)
+
+- **Course:** flag `BI`, map id `biath`. It is a race (`GS` is on too), so the clock, splits, nets, finish, mini map and results card are the Giant Slalom ones. Pitch, bends and rollers are in `BI_PITCH`, `BI_LEAN` and `BI_ROLL`; the two ranges are in `BIR` (position, target size). Targets are 40 m away on the rider's left. Auto-skating is faster on this map only, so the flat ranges don't drag.
+- **Rifle:** all state in `BIA` (`st`: go, up, aim, down). `biaUse` takes it out or puts it away, `biaFire` shoots, `biaStep` runs sway, pulse and breath, `biaCamera` blends from the chase camera to the sights. `BI_PEN` is the 10 s per target left standing; skipping a range costs all five.
+- **Sound:** landing and pop thumps are gone, and so are chimes while riding. The fire (`fire`) skips the master filter (`sfx.clear`), which is what made it muffled.
+- **Open:** the owner has not played it yet. Tune sway, target size, penalty and course length from their notes.
+
 ## Parks, rails, trails and skis, pass 2 (built Dec 23, 2026)
 
 - **Sections:** `SECT` is the catalogue, each entry built with `sectKit` (rails, kickers, quarter walls, snow blocks, random mirroring) and sorted by class: short/long and simple/crazy. `dealSect` deals them like a shuffled deck, so nothing repeats until the pack is used. To add one, add an entry to `SECT`.
@@ -69,6 +76,7 @@ Rebuilt from scratch as the owner asked: "one mega infinite playground". Map id 
 | Slopestyle | the most points in one run | points |
 | Giant Slalom | the fastest time | time |
 | Backcountry | as far as you can on one life; a crash sends you back to the top | distance |
+| Biathlon (experimental) | the fastest time, 10 s for every target left standing | time |
 
 ## Modes
 
