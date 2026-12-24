@@ -93,3 +93,9 @@ Modes 1–3 need rooms or matches; modes 1 and 2 also need a 1v1 lobby. Mode 4 n
 - **Skier:** `makeSkier()`, `makePose()` and `poseSkier()` render and pose any number of skiers.
 - **Controls:** keyboard, plus touch controls on phones.
 - **Test hook:** `window.__ks` gives tests access to the game's internals.
+
+## Jump physics, grabs and dials (Dec 23, 2026)
+
+- **Bumps:** off the built takeoffs, the snow is felt over a ski length (`snowUnder`) and the legs can only push the body so hard (`LEGS`, `R.bv`), so short sharp bumps no longer fire you off at odd angles. You leave the snow when it falls away faster than you can (`flies`). Kickers, ramps, pipes and boxes ride as shaped (`built`), so the ideal-speed popup still holds.
+- **Grabs:** each entry in `GRABS` is now a full pose (hips, twist, both skis, both arms, knees, body tilt) with no special cases in `poseSkier`. The tilt is drawn only; the flight and landing don't use it.
+- **Dials:** the mini map draws the real hill (`topoTile`: shading, 10 m contour lines, trees) one 64 m square a frame, under a turning compass ring.

@@ -82,7 +82,7 @@
   #dist small{font:800 11px system-ui;letter-spacing:2px;margin-left:5px;opacity:.85;}
   #speedo{position:fixed;left:calc(16px + env(safe-area-inset-left));bottom:calc(14px + env(safe-area-inset-bottom));width:clamp(118px,14.5vw,180px);height:auto;aspect-ratio:1;pointer-events:none;}
   #map{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:clamp(118px,14.5vw,180px);height:auto;aspect-ratio:1;pointer-events:none;}
-  body.touch #map{right:calc(12px + env(safe-area-inset-right));bottom:calc(204px + env(safe-area-inset-bottom));width:clamp(76px,calc(100vh - 262px),124px);}
+  body.touch #map{right:calc(12px + env(safe-area-inset-right));bottom:calc(204px + env(safe-area-inset-bottom));width:clamp(76px,calc(100vh - 282px),124px);}
   body.touch #speedo{left:calc(20px + env(safe-area-inset-left));bottom:calc(118px + env(safe-area-inset-bottom));width:clamp(104px,30vh,132px);}
   @media (max-width:700px){ body:not(.touch) #spd{bottom:180px;} }
   #hint{position:fixed;left:14px;top:12px;font:700 11px system-ui;letter-spacing:1px;color:rgba(30,52,82,.55);pointer-events:none;}
@@ -3431,13 +3431,16 @@ const looseSkis = [0, 1].map(i => { const m = new THREE.Mesh(SKIG[i], skier.skiM
 
 /* grab poses: where the feet go, how the skis turn (yaw > 0 swings the tip toward +x, pitch > 0 is
    nose down, roll > 0 tips the ski onto its +x edge), which hand reaches which point on which ski */
-const GRABS = {
-  mute:   { name: 'Mute',   feet: [[-0.07, 0.44, 0.11], [0.12, 0.45, 0.04]], yaw: [0.5, -0.5], pitch: [0.08, 0.12], roll: [-0.55, 0.55], hand: 'L', ski: 'R', u: 0.15, side: 1, lean: 0.93, hip: 0.6, free: [0.50, 0.14, -0.14], swing: -0.58 },   // (+x is the rider's left: a negative swing turns the tips to his right)
-  safety: { name: 'Safety', feet: [[-0.15, 0.44, 0.04], [0.15, 0.46, 0.01]], yaw: [-0.12, 0.12], pitch: [-0.12, -0.14], roll: [0.15, -0.15], hand: 'R', ski: 'R', u: 0.0, side: 1, lean: 0.82, hip: 0.6, free: [-0.50, 0.13, -0.06] },
-  tail:   { name: 'Tail',   feet: [[-0.12, 0.31, -0.2], [0.13, 0.37, -0.28]], yaw: [0.08, -0.08], pitch: [-0.42, -0.5], roll: [-0.1, 0.25], hand: 'R', ski: 'R', u: -0.7, side: 1, lean: 0.37, hip: 0.68, free: [-0.45, 0.24, 0.24] },
-  // Japan: the right hand reaches back behind the right knee and takes the left ski behind the heel, pulling its tail up behind
-  // his back; that tip points down and crosses under the other ski, which stays flat. Chest up, free arm out in front.
-  japan:  { name: 'Japan',  feet: [[-0.13, 0.43, 0.13], [0.07, 0.34, -0.02]], yaw: [-0.12, 0.52], pitch: [0, 0], roll: [0.06, -0.42], hand: 'L', ski: 'R', u: -0.40, side: -1, lean: 0.66, hip: 0.49, free: [0.44, -0.02, 0.27], skiP: [-0.06, 0.58] },
+const GRABS = {   // every length is measured from the hips: feet, hips and the loose hand in metres; ski pitch + = tips down, yaw + = tips to his left; tilt lays the whole body over (about its own middle)
+  // (hand/ski 'L' is his right side, 'R' his left.) Knees up, hunched over, skis in one big flat X, the loose arm thrown up high
+  mute:   { name: 'Mute',   feet: [[0.05, -0.40, 0.20], [-0.07, -0.33, 0.14]], yaw: [0.62, -0.62], skiP: [-0.10, -0.02], roll: [-0.12, 0.16], hand: 'L', ski: 'R', u: 0.24, side: 1, reach: 0.60, lean: 0.88, hip: 0.62, hipZ: -0.13, hipYaw: 0.10, twist: 0.62, bank: 0.26, look: 0.16, nod: 0.26, free: [0.42, 0.42, -0.06], pole: [0.52, 0.80, -0.10], knee: [[-0.10, 0.75, 0.8], [0.10, 0.75, 0.8]], tilt: [0.04, 0, 0.20] },
+  // Nothing fancy: knees up, chest open, one hand down by the boot, the other arm just hanging out
+  safety: { name: 'Safety', feet: [[-0.13, -0.44, 0.10], [0.13, -0.40, 0.08]], yaw: [-0.05, 0.05], skiP: [0.10, 0.02], roll: [0.04, -0.10], hand: 'R', ski: 'R', u: 0.05, side: 1, reach: 0.60, lean: 0.62, hip: 0.62, hipZ: -0.15, hipYaw: -0.04, twist: -0.22, bank: -0.26, look: 0.06, nod: 0.12, free: [-0.42, -0.12, 0.10], pole: [-0.42, -0.52, -0.74], knee: [[-0.18, 0.6, 1], [0.18, 0.6, 1]], tilt: [0, 0, -0.12] },
+  // Heels kicked up behind, that ski stood on its nose, the arm dead straight back to the very end of it, the whole body laid over
+  tail:   { name: 'Tail',   feet: [[-0.05, -0.505, -0.20], [0.10, -0.52, -0.28]], yaw: [0.42, -0.16], skiP: [0.42, 1.22], roll: [0.10, 0.10], hand: 'R', ski: 'R', u: -0.76, side: 0, reach: 0.612, lean: 0.50, hip: 0.68, hipZ: 0, hipYaw: 0.24, twist: 0.95, bank: -0.10, look: 0.10, nod: 0.42, free: [-0.30, -0.42, 0.20], pole: [-0.92, -0.26, 0.20], knee: [[-0.12, -0.2, 1], [0.14, -0.2, 1]], tilt: [0.30, 0, 0.86] },
+  // Knees out in front, his left foot tucked back under him: the right hand goes straight down behind the knee and draws that ski up
+  // behind his back, down past the outside of his right leg; the other ski just hangs
+  japan:  { name: 'Japan',  feet: [[0.16, -0.40, 0.36], [-0.26, -0.33, 0.10]], yaw: [-0.14, 0.22], skiP: [1.28, 0.80], roll: [0, 0], hand: 'L', ski: 'R', u: -0.22, side: -1, reach: 0.60, lean: 0.34, hip: 0.60, hipZ: -0.10, hipYaw: -0.10, twist: -0.30, bank: 0.12, look: 0.35, nod: 0.10, free: [0.40, -0.18, -0.24], pole: [0.40, -0.12, -0.90], knee: [[0.02, 0.5, 1], [0.02, 0.5, 1]], tilt: [0.08, 0, 0] },
 };
 // Persistent pose workspace. No vectors, quaternions, arrays, geometry or
 // callbacks are constructed on the animation path.
@@ -3623,8 +3626,6 @@ function poseSkier(A, time) {
   const speedTuck = sstep(0.02, 0.76, A.speedTuck) * groundWeight * (1 - flail);
   const gr = A.grab, gw = gr ? sstep(0, 1, A.gw) : 0;
   const tw = 1 + 0.24 * A.tweak;
-  const tailGrab = gr === GRABS.tail;
-  const japan = gr === GRABS.japan, crossGrab = gr === GRABS.mute;
   // Style: each air draws its own numbers, and a slow wander keeps shoulders, hands and eyes from ever sitting still
   const vary = A.vary || 0, vr = k => 2 * (Math.sin(vary * 91.7 + k * 37.3) * 4375.85 % 1 + 1) % 2 - 1;
   const va = vr(1), vb = vr(2), vc = vr(3), vd = vr(4), tweak = A.tweak * (0.75 + 0.35 * va);
@@ -3679,12 +3680,12 @@ function poseSkier(A, time) {
   hipY += 0.13 * lay; hipZ += 0.24 * lay; pitch -= 0.95 * lay;   // straight legs, hips driven through, chest open and leaning back: a banana arch
   if (gw > 0) {
     hipY = lerp(hipY, gr.hip + 0.165, gw);
-    hipZ = lerp(hipZ, tailGrab ? -0.095 : -0.155, gw);
+    hipZ = lerp(hipZ, gr.hipZ, gw);
     hipX *= 1 - gw;
-    pitch = lerp(pitch, gr.lean + 0.07 * va - 0.10 * tweak, gw);   // chest comes up as he settles into it
-    chestYaw = lerp(chestYaw, (tailGrab ? 1.22 : japan ? -0.42 : crossGrab ? 0.83 : -0.30) + 0.15 * vb * tweak, gw);
-    chestBank = lerp(chestBank, (japan ? 0.20 : gr.hand === 'R' ? -0.24 : 0.24) + 0.07 * vc, gw);
-    hipYaw = lerp(hipYaw, tailGrab ? 0.27 : 0, gw);
+    pitch = lerp(pitch, gr.lean + 0.05 * va - 0.07 * tweak, gw);   // chest comes up as he settles into it
+    chestYaw = lerp(chestYaw, gr.twist + 0.10 * vb * tweak, gw);
+    chestBank = lerp(chestBank, gr.bank + 0.05 * vc, gw);
+    hipYaw = lerp(hipYaw, gr.hipYaw, gw);
   }
   if (flail > 0.0001) {
     hipY = lerp(hipY, 0.61 + 0.07 * Math.sin(time * 4.1), flail);
@@ -3720,11 +3721,11 @@ function poseSkier(A, time) {
   // Balance the helmet against the slope and root roll. In a spin the eyes
   // spot the landing ahead of the shoulders, rather than following the hips.
   const headYaw = groundWeight * (-0.54 * downhill + 0.14 * carve + 0.13 * rate)
-    - 0.50 * stp + 0.96 * spin + 1.19 * switchLook + gw * (crossGrab ? 0.22 : japan ? 0.30 : -0.14)
+    - 0.50 * stp + 0.96 * spin + 1.19 * switchLook + gw * (gr ? gr.look : 0)
     + calm * (0.10 * n2 + 0.62 * sstep(0.34, 0.62, Math.abs(n3)) * Math.sign(n3) * (1 - 0.8 * gw)) + 0.18 * vd * float;   // now and then he looks around
   const headPitch = 0.065 - 0.69 * P.slope * groundWeight +
     0.135 * compression + 0.12 * tuck + 0.08 * impact +
-    0.19 * gw + flail * 0.41 * Math.sin(time * 6.1) - 0.45 * lay;   // layout: head back, eyes on the sky
+    (gr ? gr.nod * gw : 0) + flail * 0.41 * Math.sin(time * 6.1) - 0.45 * lay;   // layout: head back, eyes on the sky
   const headBank = 0.83 * A.lean * groundWeight + 0.055 * spin +
     flail * 0.45 * Math.cos(time * 7.1);
   P.headQ.setFromEuler(P.e.set(headPitch, headYaw, headBank, 'ZXY'));
@@ -3767,12 +3768,10 @@ function poseSkier(A, time) {
     sk.position.y += 0.1 * (A.layout || 0);
 
     if (gw > 0) {
-      const sway = 0.045 * n2 * A.tweak + 0.09 * vc * tweak, held = (gr.ski === 'R') === (i === 1);
-      yaw = lerp(yaw, (gr.yaw[i] + (gr.swing || 0)) * tw + sway, gw);
-      const grabPitch = tailGrab ? 1.04 + 0.09 * A.tweak :
-        japan ? gr.skiP[i] + (held ? 0.13 * tweak : 0.10 * vb * tweak) : gr === GRABS.mute ? -0.32 + 0.12 * vb * tweak : gr.pitch[i] * tw;
-      skiPitch = lerp(skiPitch, grabPitch, gw);
-      roll = lerp(roll, gr.roll[i] * (japan ? 1 : tw), gw);
+      const sway = 0.03 * n2 * A.tweak + 0.05 * vc * tweak;   // both skis drift together, so a cross stays the same cross
+      yaw = lerp(yaw, gr.yaw[i] * (1 + 0.10 * tweak) + sway, gw);
+      skiPitch = lerp(skiPitch, gr.skiP[i] + 0.06 * vb * tweak, gw);
+      roll = lerp(roll, gr.roll[i], gw);
     }
     if (!flail) { yaw -= 1.12 * shifty; skiPitch += 0.10 * vd * float * (1 - gw) + 0.05 * n1 * float; sk.position.y += 0.17 * suck; sk.position.z += 0.06 * suck; roll += 0.16 * shifty; }
     yaw += flail * (sg * 0.61 + 0.53 * Math.sin(time * 6.4 + i * 2.7));
@@ -3785,7 +3784,7 @@ function poseSkier(A, time) {
     foot.set(0, 0.145, -0.038).applyQuaternion(sk.quaternion).add(sk.position);
     if (gw > 0) {
       const target = gr.feet[i];
-      foot.lerp(a.set(target[0], target[1], target[2]), gw);
+      foot.lerp(a.set(target[0], target[1] + gr.hip + 0.165, target[2] + gr.hipZ), gw);
     }
     if (flail > 0.0001) {
       foot.lerp(a.set(
@@ -3803,11 +3802,11 @@ function poseSkier(A, time) {
   if (gw > 0) {
     const gi = gr.ski === 'R' ? 1 : 0, hi = gr.hand === 'R' ? 1 : 0;
     const sk = B.sides[gi].ski;
-    P.grabPoint.set(gr.side * 0.054, 0.026, gr.u + 0.05 * vd)
+    P.grabPoint.set(gr.side * 0.054, 0.026, gr.u + 0.02 * vd)
       .applyQuaternion(sk.quaternion).add(sk.position);
     a.subVectors(P.shoulders[hi], P.grabPoint);
     const reach = Math.max(0.0001, a.length());
-    const shift = skiPositive(reach - 0.586, 0.019) * gw / reach;
+    const shift = skiPositive(reach - gr.reach, 0.006) * gw / reach;
     a.multiplyScalar(shift);
     sk.position.add(a);
     P.feet[gi].add(a);
@@ -3822,7 +3821,8 @@ function poseSkier(A, time) {
     side.boot.quaternion.copy(sk.quaternion);
     a.set(sg * 0.105 + 0.135 * carve + 0.052 * rate, 0.03, 1)
       .applyQuaternion(sk.quaternion);
-    a.x += 0.045 * sg * float + flail * 0.37 * Math.sin(time * 6.5 + i);
+    if (gw > 0) a.lerp(b.set(gr.knee[i][0], gr.knee[i][1], gr.knee[i][2]), gw);
+    a.x += 0.045 * sg * float * (1 - gw) + flail * 0.37 * Math.sin(time * 6.5 + i);
     skierLimb(side.leg, P.sockets[i], P.feet[i], 0.442, 0.432, a, true);
     b.set(0, 0.9713, 0.2380).applyQuaternion(sk.quaternion); side.shaft.quaternion.setFromUnitVectors(b, a.copy(P.ikV).negate()).multiply(sk.quaternion);   // boot cuff: in line with the shin
     side.shaft.position.copy(P.feet[i]).sub(a.set(0, 0.145, -0.038).applyQuaternion(side.shaft.quaternion));
@@ -3933,7 +3933,7 @@ function poseSkier(A, time) {
       -0.59 + 0.20 * wrap, -0.86 - 0.11 * float).normalize().multiplyScalar(1.155);
     a.lerp(b, air);
 
-    if (grabbing) a.lerp(b.set(sg * 0.39, -0.15, -1.04), gw);
+    if (gw > 0) { const q = grabbing ? gr.gpole : gr.pole; if (q) b.set(q[0], q[1], q[2]); else b.set(sg * 0.39, -0.15, -1.04); a.lerp(b.normalize().multiplyScalar(1.155), gw); }
     if (flail > 0.0001) {
       b.set(sg * 0.42 + 0.54 * Math.cos(time * 7.8 + i),
         -0.37 + 0.65 * Math.sin(time * 6.2 + i * 2.1),
@@ -3963,6 +3963,7 @@ const AUTO = { on: true };   // the autopilot rides on the title screen (and dri
    In the air you are a body: spin about your own vertical, flip about your own lateral axis
    (do both and the flip axis rides the spin: corks). Land within reach of the snow's angle. */
 const R = {
+  bv: new V3(), bvOn: false, carry: 0,
   p: new V3(), v: new V3(), prevP: new V3(), psi: 0, Q: new THREE.Quaternion(), state: 'ride',
   edge: 0, tuck: 0, crouch: 0, scrub: 0, lean: 0, land: 0, airT: 0, coyote: 0, popLoad: 0, layout: 0, flipT: 0, layFlipT: 0,
   psiT: 0, sig: 0, phi: 0, roll: 0, wSig: 0, wPhi: 0, phi0: 0,
@@ -4027,6 +4028,7 @@ const lineX = z => NET ? z <= 0 ? 0 : bcNear(R.p.x, z).x : cx(z);   // middle of
 function lineD(x, z) { if (!NET) return cxd(z); if (z <= 0) return 0; const e = bcNear(x, z).e; return (bcAt(e, 'x', z + 1) - bcAt(e, 'x', z - 1)) / 2; }
 const DIST = { z0: -34, shown: -1, best: null };   // distance travelled this run (resets when you start from the top)
 function spawnAt(z, speed) {
+  R.bvOn = false; _n.set(0, 1, 0);
   if (z <= 0) DIST.z0 = z;
   R.noRail = 0; R.fromRail = null; R.jib = false; if (SP && z <= -30) parkReset(); if (KL && z <= -34) { parkReset(); tpReset(); } if (GS && z <= 0) raceReset();
   let zz = z, x;
@@ -4040,7 +4042,7 @@ function spawnAt(z, speed) {
   if (z <= 0 && MP.live && mates().length) x += [0, 1.8, -1.8, 3.6][(MP.id - 1) & 3];   // side by side at the top with friends
   R.p.set(x, terrainH(x, zz, true), zz); R.prevP.copy(R.p);
   R.psi = Math.atan2(lineD(x, zz), 1);
-  R.v.set(Math.sin(R.psi), 0, Math.cos(R.psi)).multiplyScalar(speed);
+  R.v.set(Math.sin(R.psi), 0, Math.cos(R.psi)).multiplyScalar(speed); { const q = snowUnder(R.p.x, R.p.z, R.psi).n; R.v.y = -(R.v.x * q.x + R.v.z * q.z) / q.y; }   // set down moving along the snow, not level off it
   Object.assign(R, { state: 'ride', edge: 0, tuck: 0, crouch: 0, scrub: 0, lean: 0, land: 0, airT: 0, grab: null, gw: 0, gv: 0, sw: false, revert: 0, sig: 0, phi: 0, wSig: 0, wPhi: 0, roll: 0 });
   looseSkis.forEach(s => s.m.visible = false);
   if (MG.on) mgEnd();
@@ -4060,12 +4062,13 @@ function heldGrab() {   // E mute · Q japan · D safety · A tail
 const GRABKEY = { gMute: 'mute', gJapan: 'japan', gSafety: 'safety', gTail: 'tail' };
 function tapGrab(k) { if (GRABKEY[k]) { R.lastG = GRABS[GRABKEY[k]]; R.lastGT = 0; } }
 function wantedGrab(left) {   // hold for as long as you like, or just tap: a tap still makes a proper grab, even a touch before takeoff
-  if (left < 0.2) return null;   // he lets go in time for the landing by himself
+  if (left < 0.31) return null;   // he lets go in time for the landing by himself
   const h = heldGrab(); if (h) return h;
   if (!R.lastG) return null;
   return (R.grab === R.lastG ? R.grabT < clamp((R.airT + left) * 0.36, 0.5, 1.15) && R.lastGT < 1.7 : R.lastGT < 0.45) ? R.lastG : null;
 }
 function stepRider(dt) {
+  if (R.state !== 'ride') R.bvOn = false;
   if (GS && raceHold(dt)) return;
   if (heldGrab()) { R.lastG = heldGrab(); R.lastGT = 0; } else R.lastGT += dt;
   const gk = R.state !== 'air' ? kickGapAt(R.p.z) : null;   // stuck in a jump's gap (cased it): no downhill progress for 2 s → back on the landing
@@ -4081,9 +4084,32 @@ function stepRider(dt) {
   IN.pop = false;
   if (SP) parkStep(dt); else if (GS) raceStep(dt); else mgStep(dt); if (KL) tpStep(dt);
 }
+/* Bumps. A skier isn't a point: the skis bridge anything shorter than they are, and the knees soak up what's left. So off the
+   built takeoffs (kickers, rail ramps, pipes and boxes ride exactly as shaped) the snow is felt over a ski length, and
+   the body (R.bv, his own velocity) can only be thrown so hard: a sharp little bump folds the legs instead of firing him into the sky.
+   He leaves the snow when it drops away faster than he can fall, never before and never later. */
+const LEGS = 30, _bn = new V3(), _bd = new V3();   // m/s2: about as hard as legs can push a body
+function kickerHere(p) {   // on a kicker's takeoff, shoulders and all
+  const f = kickGapAt(p.z); return f && p.z < f.z0 + f.Lr + 1.2 && Math.abs(p.x - f.x) < f.hw * 2.1 + 0.6 ? f : null;
+}
+const built = p => R.onBox || _n.y < 0.7 || !!kickerHere(p) || (RAIL && (!!spRampAt(p) || !!spWall(p))) || (KL ? inKlPipe(p) : planAt(p.z).course?.type === 'pipe');
+function snowUnder(x, z, a, b = 0.8) {   // height under the boots, slope over the length and width of the skis
+  const g = ground(x, z), h = g.h, s = Math.sin(a), c = Math.cos(a), w = 0.45;
+  const hf = terrainH(x + s * b, z + c * b, true), hb = terrainH(x - s * b, z - c * b, true), hr = terrainH(x + c * w, z - s * w, true), hl = terrainH(x - c * w, z + s * w, true);
+  if (2 * h - hf - hb > 0.6 * b || Math.abs(hr + hl - 2 * h) > 0.8 * w) return g;   // an edge that drops off: what he's standing on is what counts
+  const f = (hf - hb) / (2 * b), l = (hr - hl) / (2 * w); _gn.set(-(s * f + c * l), 1, -(c * f - s * l)).normalize(); return g;
+}
+function flies(p, u, stopping) {   // let go here at velocity u: is there real daylight under him?
+  let top = 0;
+  for (let i = 1; i <= 8; i++) {
+    const t = i < 4 ? 0.04 * i : 0.12 + 0.07 * (i - 3), y = p.y + u.y * t - 0.5 * G * t * t - terrainH(p.x + u.x * t, p.z + u.z * t, true);
+    if (i < 4 && y < -0.004) return false; if (y < 0) break; top = Math.max(top, y); if (i > 2 && top > (stopping ? 0.35 : 0.05)) return true;
+  }
+  return false;
+}
 function stepRide(dt) {
-  const p = R.p, v = R.v;
-  let g = ground(p.x, p.z); _n.copy(g.n);
+  const p = R.p, v = R.v, made = built(p);
+  let g = made ? ground(p.x, p.z) : snowUnder(p.x, p.z, R.psi); _n.copy(g.n); if (!R.bvOn) { R.bv.copy(v); R.bvOn = true; }
   _f.set(Math.sin(R.psi), 0, Math.cos(R.psi)); _f.addScaledVector(_n, -_f.dot(_n)).normalize();
   _l.crossVectors(_n, _f).normalize();   // points to the rider's right
   const vn0 = v.dot(_n); if (vn0 < 0) v.addScaledVector(_n, -vn0);
@@ -4188,15 +4214,17 @@ function stepRide(dt) {
   R.lean = lerp(R.lean, clamp(Math.atan2(latA, G) * lerp(0.74, 1.08, fl), -1.06, 1.06) * (1 - R.scrub * 0.6) * (1 - hs) + hs * R.stopSide * lerp(0.24, 0.66, sstep(1, 14, spd)), Math.min(1, dt * lerp(lerp(3.2, 8, fl), 9, hs)));
   R.crouch = lerp(R.crouch, clamp(0.12 + 0.35 * Math.abs(R.edge) * Math.min(1, spd / 15) + 0.82 * R.tuck + 0.6 * R.land + (stopping ? (R.stopT < 0.16 ? -0.12 : 0.5 * sstep(1, 12, spd)) : 0), 0, 1), Math.min(1, dt * 8));
   R.land = Math.max(0, R.land - dt * 2.2);
+  if (made) R.bv.copy(v); else { _bd.subVectors(v, R.bv); const q = _bd.length(), m = LEGS * dt; R.bv.addScaledVector(_bd, q > m ? m / q : 1); }
   // pop
   const popNow = AUTO.on ? AUTO.pop : IN.pop;
   // move
   p.addScaledVector(v, dt); if (RAIL) railBump(p, v, dt);
-  g = ground(p.x, p.z);
+  g = made ? ground(p.x, p.z) : snowUnder(p.x, p.z, R.psi);
   const gap = p.y - g.h;
   if (popNow) {
     p.y = Math.max(p.y, g.h);
     const jr = RAIL && spRampAt(p);   // up a rail's ramp a pop is just a hop onto it; crouch first for a bigger one
+    if (!made) { v.copy(R.bv); g.n.lerp(_up, 0.5).normalize(); }   // on open snow you jump up, not out sideways off the bank
     v.addScaledVector(g.n, jr ? 2.9 + 1.7 * R.popLoad : 5.4 + 1.2 * R.popLoad); v.y += jr ? 0.1 : 0.6; R.popLoad = 0;
     return takeOff(true);
   }
@@ -4205,8 +4233,9 @@ function stepRide(dt) {
     if (spd > 7) return wipe(R.onBox ? 'Clipped the box' : 'Caught an edge');
   }
   if (_n.y < 0.62 && g.n.y - _n.y > 0.22 && v.y > 1.0) { p.y = Math.max(p.y, g.h); return takeOff(false); }   // rode up a steep wall and over its lip: you leave it going up
-  if (gap > (stopping ? 0.4 : 0.14)) return takeOff(false);
-  if (spd > 4 && !R.onBox && R.land < 0.6) {
+  if (gap > (stopping ? 0.4 : 0.14)) { if (!made) v.copy(R.bv); return takeOff(false); }
+  if (!made && spd > 3 && R.land < 0.85) { _bn.copy(p); _bn.y = g.h; if (flies(_bn, R.bv, stopping)) { p.y = Math.max(p.y, g.h); v.copy(R.bv); return takeOff(false); } }
+  if (made && spd > 4 && !R.onBox && R.land < 0.6) {
     // Fly the next 0.12 s ballistically (gravity plus a little leg absorption). If the snow falls away
     // under that path the whole way, the snow can't hold you: you're airborne - off any crest, roller or lip.
     let clear = true, last = 0;
@@ -4253,6 +4282,7 @@ function comOffset() {
 }
 function takeOff(popped, s0 = 0) {
   R.fromRail = null; R.jib = RAIL && !!spRampAt(R.p);
+  { const f = kickerHere(R.p); if (f && Math.abs(R.p.x - f.x) > f.hw * 0.9) { const zl = f.z0 + f.Lr - 0.1, lip = terrainH(f.x, zl, true) - terrainH(f.x, zl - 1, true); R.v.y = Math.min(R.v.y, Math.max(0.1, lip) * Math.hypot(R.v.x, R.v.z) + (popped ? 5.8 : 0)); } }
   R.state = 'air'; R.airT = 0; R.vary = Math.round(Math.random() * 100) / 100;   // every air gets its own style
   _plT = 0;
   // body frame at takeoff: heading, pitched to the snow you left (nose up off a kicker)
@@ -4290,7 +4320,8 @@ function takeOff(popped, s0 = 0) {
   const launchFlip = AUTO.on ? AUTO.flip : clamp(IN.flipF - (R.stopHeld ? 0 : IN.flipB) + PAD.flip, -1, 1);
   R.airSw = !AUTO.on && R.sw;   // took off switch: left/right stay reversed in the air
   const launchSpin = AUTO.on ? AUTO.spin : clamp(IN.left - IN.right + PAD.steer, -1, 1) * (R.airSw ? -1 : 1);
-  R.wSig = launchSpin * (popped ? 0.90 : 0.55);
+  R.carry = !popped && !AUTO.on && !built(R.p) ? Math.sign(launchSpin) : 0;
+  R.wSig = R.carry ? 0 : launchSpin * (popped ? 0.90 : 0.55);
   R.wPhi = launchFlip * (popped ? 0.95 : 0.60)
     + clamp(-R.phi * 0.55, -0.30, 0.30);
   R.grab = null; R.gw = 0; R.gv = 0; R.grabT = 0; R.grabBest = null; R.grabBestT = 0;
@@ -4357,6 +4388,7 @@ function stepAir(dt) {
   const A = AUTO.on;
   const spinIn = A ? AUTO.spin : clamp(IN.left - IN.right + PAD.steer, -1, 1) * (R.airSw ? -1 : 1);
   if (!IN.flipB && !PAD.brake) R.stopHeld = false;
+  if (R.carry && (Math.sign(spinIn) !== R.carry || R.popped || R.airT > 0.45)) R.carry = 0;
   const flipIn = A ? AUTO.flip : clamp(IN.flipF - (R.stopHeld ? 0 : IN.flipB) + PAD.flip, -1, 1);   // W front flip · S back flip
   const tuck = A ? (AUTO.tuck ? 1 : 0) : Math.max(IN.down, PAD.tuck > 0.12 ? PAD.tuck : 0);                   // ↓ tuck: tighter, faster rotation
   const lay = !A && !tuck ? Math.max(IN.up, PAD.brake) : 0;               // ↑ layout: stretched out and relaxed, slower and floatier
@@ -4375,7 +4407,7 @@ function stepAir(dt) {
   }
   const left = Math.max(0, _pl.t - (0.1 - _plT));
   const oldSig = R.wSig, oldPhi = R.wPhi;
-  R.wSig = airRate(oldSig, spinIn, limit, RAIL && _pl.rail && !(R.noRail > 0) ? railTurn() : R.sig, Math.PI, left, dt, 2.6, 0.08);   // let go and the spin settles on the nearest 180
+  R.wSig = airRate(oldSig, R.carry ? 0 : spinIn, limit, RAIL && _pl.rail && !(R.noRail > 0) ? railTurn() : R.sig, Math.PI, left, dt, 2.6, 0.08);   // let go and the spin settles on the nearest 180
   R.wPhi = airRate(oldPhi, flipIn, limit, R.phi - facedSlope(), TAU, left, dt);
   if (flipIn) R.flipDir = flipIn;
   R.sig += (oldSig + R.wSig) * 0.5 * dt;
@@ -4388,7 +4420,7 @@ function stepAir(dt) {
   if (gr && gr !== R.grab && R.gw < 0.4) { R.grab = gr; R.grabT = 0; }
   const want = gr && gr === R.grab ? 1 : 0;
   if (R.grab) {
-    R.gv += (want - R.gw) * (want ? 130 : 95) * dt - R.gv * (want ? 21.5 : 18.5) * dt; R.gw += R.gv * dt;   // critically damped: eases in and holds, no bounce
+    const quick = !want && left < 0.36; R.gv += (want - R.gw) * (want ? 130 : quick ? 400 : 95) * dt - R.gv * (want ? 21.5 : quick ? 39 : 18.5) * dt; R.gw += R.gv * dt;   // critically damped: eases in and holds, no bounce
     if (want) { R.grabT += dt; if (R.grabT > R.grabBestT && R.grabT > 0.16) { R.grabBest = R.grab; R.grabBestT = R.grabT; } }
     if (!want && R.gw < 0.02 && Math.abs(R.gv) < 0.1) { R.grab = null; R.gw = 0; R.gv = 0; }
   }
@@ -4404,7 +4436,7 @@ function stepAir(dt) {
     return wipe('Landed on your back');
   }
   const g = ground(airFeet.x, airFeet.z);
-  if (airFeet.y <= g.h && (R.airT > 0.06 || airFeet.y < g.h - 0.12)) land(g);   // just left the snow: don't re-touch it on the first frames
+  if (airFeet.y <= g.h && (R.airT > 0.06 && (R.airT > 0.3 || v.dot(g.n) < -0.35) || airFeet.y < g.h - 0.12)) land(g);   // just left the snow: don't re-touch it on the first frames
 }
 const TRICK = { spin: 0, flips: 0 };
 function trickName(spinDeg, flips, flipSign, grabName, grabT, layout) {
@@ -4422,7 +4454,7 @@ function land(g) {
   const offset = comOffset();
   R.p.sub(offset);
   R.prevP.sub(offset);
-  R.p.y = g.h;
+  R.p.y = g.h; if (!onRampAt(R.p) && g.n.y > 0.7 && !(KL ? inKlPipe(R.p) : planAt(R.p.z).course?.type === 'pipe') && !(RAIL && spRampAt(R.p))) g = snowUnder(R.p.x, R.p.z, Math.atan2(R.v.x, R.v.z), 1.1);
   const v = R.v, n = g.n;
   const vn = Math.max(0, -v.dot(n));
   const U = _tmp.set(0, 1, 0).applyQuaternion(R.Q);
@@ -5860,10 +5892,15 @@ function placeSkier(alpha) {
   if (R.state === 'air') {   // re-seat the body so its (possibly changed) centre of mass stays exactly on the flight path
     renderPos.lerpVectors(R.prevP, R.p, alpha).sub(comOffset());
     skier.root.position.copy(renderPos);
+    if (A.grab && A.gw > 0) {   // laid over in the grab: turns about his middle, eased back upright before he lands
+      const q = A.grab.tilt, k = sstep(0, 1, A.gw) * sstep(0.12, 0.5, A.left) * (1 + 0.12 * A.tweak);
+      _sq.setFromEuler(_tiltE.set(q[0] * k, q[1] * k, q[2] * k)); skier.root.quaternion.multiply(_sq);
+      skier.root.position.add(comOffset()).sub(_cm.copy(comLocal).applyQuaternion(skier.root.quaternion));
+    }
   }
   renderCom.copy(renderPos).add(comOffset());
 }
-const renderCom = new V3(), _cm = new V3(), _cf = new V3();
+const _tiltE = new THREE.Euler(), renderCom = new V3(), _cm = new V3(), _cf = new V3();
 function measureCom() {
   // segment masses: trunk+arms 0.5 at mid-torso, head 0.07, legs 0.3 at mid-leg, boots+skis 0.13 at the feet
   const P = POSE, F = P.feet;
@@ -5948,41 +5985,113 @@ function updateSpeedGauge() {
   if (!SPD.shown) { el.style.opacity = 1; SPD.shown = true; }
 }
 /* ============================================================== speedometer: bottom left, always on while you ride */
-const SPO = { v: 0, peak: 0, hold: 0, px: 0, face: null, key: '', max: 160 };
+const SPO = { lean: 0, v: 0, peak: 0, hold: 0, px: 0, face: null, key: '', max: 160 };
 const SPO_A = v => (0.75 + 1.5 * clamp(v / SPO.max, 0, 1)) * Math.PI;   // 0 sits lower left and sweeps clockwise over the top
-function glass(px) {   // the disc behind both gauges: thin, see-through, no colour
+function glass(px, small) {   // the smoked-glass disc both gauges sit on: dark rim, lit from above, two hairline bezels
   const c = document.createElement('canvas'); c.width = c.height = px; const g = c.getContext('2d'); g.translate(px / 2, px / 2); g.scale(px / 200, px / 200);
-  g.beginPath(); g.arc(0, 0, 97, 0, TAU); g.fillStyle = 'rgba(14,18,24,.32)'; g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.26)'; g.stroke();
+  const d = g.createRadialGradient(0, 0, 20, 0, 0, 98); d.addColorStop(0, 'rgba(14,18,24,.44)'); d.addColorStop(0.72, 'rgba(14,18,24,.52)'); d.addColorStop(1, 'rgba(8,11,16,.74)');
+  g.beginPath(); g.arc(0, 0, 98, 0, TAU); g.fillStyle = d; g.fill();
+  const r = g.createLinearGradient(0, -98, 0, 98); r.addColorStop(0, 'rgba(255,255,255,.62)'); r.addColorStop(0.45, 'rgba(255,255,255,.14)'); r.addColorStop(1, 'rgba(255,255,255,.34)');
+  g.lineWidth = small ? 1.6 : 1.1; g.strokeStyle = r; g.beginPath(); g.arc(0, 0, 97.4, 0, TAU); g.stroke();
   return { c, g };
 }
-function spoFace(px) {   // everything that never moves, drawn once per size
-  const { c, g } = glass(px); g.lineCap = 'round';
-  g.beginPath(); g.arc(0, 0, 80, SPO_A(0), SPO_A(SPO.max)); g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,.17)'; g.stroke();
-  for (let v = 0; v <= SPO.max; v += 40) { const a = SPO_A(v); g.beginPath(); g.moveTo(Math.cos(a) * 68, Math.sin(a) * 68); g.lineTo(Math.cos(a) * 72, Math.sin(a) * 72); g.lineWidth = 1.6; g.strokeStyle = 'rgba(255,255,255,.5)'; g.stroke(); }
-  g.textAlign = 'center'; g.fillStyle = 'rgba(255,255,255,.72)'; g.font = '600 14px system-ui'; g.fillText('km/h', 0, 45);
+const ray = (g, a, r0, r1) => { const c = Math.cos(a), n = Math.sin(a); g.beginPath(); g.moveTo(c * r0, n * r0); g.lineTo(c * r1, n * r1); g.stroke(); };
+const SPO_N = 40, SPO_L = a => Math.PI / 2 - clamp(a, -1.1, 1.1) / 1.1 * 0.56;   // 40 blocks of 4 km/h; and the lean scale in the gap at the bottom
+function spoFace(px, small) {   // everything that never moves, drawn once per size
+  const { c, g } = glass(px, small);
+  for (let v = 0; v <= SPO.max; v += small ? 10 : 4) {   // the scale: a fine comb, longer every 20, longest every 40
+    const big = v % 40 === 0, mid = v % 20 === 0; g.lineWidth = big ? 1.8 : mid ? 1.3 : 0.8; g.strokeStyle = `rgba(255,255,255,${big ? .95 : mid ? .7 : .38})`; ray(g, SPO_A(v), big ? 85.5 : mid ? 87.5 : 89.5, 93);
+  }
+  for (let i = 0; i < SPO_N; i++) { g.beginPath(); g.arc(0, 0, 77, SPO_A(i * 4) + 0.018, SPO_A(i * 4 + 4) - 0.018); g.lineWidth = 8; g.strokeStyle = 'rgba(255,255,255,.115)'; g.stroke(); }   // unlit blocks
+  g.lineWidth = 0.7; g.strokeStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.arc(0, 0, 69.5, SPO_A(0), SPO_A(SPO.max)); g.stroke();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (!small) { g.font = '600 9px system-ui'; g.fillStyle = 'rgba(255,255,255,.66)'; for (let v = 0; v <= SPO.max; v += 40) { const a = SPO_A(v); g.fillText(v, Math.cos(a) * 59.5, Math.sin(a) * 59.5); } }
+  // lean: how far over he is, left and right of upright
+  g.lineWidth = 0.8; g.strokeStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.arc(0, 0, 86, Math.PI / 2 - 0.56, Math.PI / 2 + 0.56); g.stroke();
+  for (let k = -4; k <= 4; k++) { g.lineWidth = k ? 0.9 : 1.6; g.strokeStyle = `rgba(255,255,255,${k ? .42 : .9})`; ray(g, Math.PI / 2 + k * 0.14, k % 2 ? 87.5 : 86, k ? 90.5 : 92.5); }
+  g.fillStyle = 'rgba(255,255,255,.74)'; g.font = `600 ${small ? 14 : 10.5}px system-ui`; try { g.letterSpacing = '1.5px'; } catch (e) {} g.fillText('KM/H', 0.7, 33);
   return c;
 }
 function drawSpeedo(dt) {
-  const el = $('speedo'), kmh = R.speed * 3.6, px = Math.round((el.clientWidth || 200) * Math.min(2, devicePixelRatio || 1));
-  if (px !== SPO.px) { SPO.px = el.width = el.height = px; SPO.face = spoFace(px); SPO.key = ''; }
+  const el = $('speedo'), kmh = R.speed * 3.6, cw = el.clientWidth || 200, px = Math.round(cw * Math.min(2, devicePixelRatio || 1)), small = cw < 142;
+  if (px !== SPO.px) { SPO.px = el.width = el.height = px; SPO.face = spoFace(px, small); SPO.key = ''; }
   SPO.v += (kmh - SPO.v) * (1 - Math.exp(-dt * 13)); if (Math.abs(kmh - SPO.v) < 0.05) SPO.v = kmh;
   if (SPO.v >= SPO.peak) { SPO.peak = SPO.v; SPO.hold = 2.5; } else if ((SPO.hold -= dt) < 0) SPO.peak = Math.max(SPO.v, SPO.peak - dt * 22);   // your recent top speed hangs there a moment
-  const v = SPO.v, key = v.toFixed(1) + '|' + SPO.peak.toFixed(1);
+  SPO.lean += ((R.state === 'ride' ? R.lean : 0) - SPO.lean) * (1 - Math.exp(-dt * 12));
+  const v = SPO.v, key = v.toFixed(1) + '|' + SPO.peak.toFixed(1) + '|' + SPO.lean.toFixed(2);
   if (key === SPO.key) return; SPO.key = key;   // nothing moved: leave the picture alone
   const g = el.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, px, px); g.drawImage(SPO.face, 0, 0);
-  g.translate(px / 2, px / 2); g.scale(px / 200, px / 200); g.lineCap = 'round';
-  if (v > 0.6) { g.beginPath(); g.arc(0, 0, 80, SPO_A(0), SPO_A(v)); g.lineWidth = 5; g.strokeStyle = '#fff'; g.stroke(); }
-  if (SPO.peak > v + 1.5) { const p = SPO_A(SPO.peak); g.beginPath(); g.moveTo(Math.cos(p) * 75, Math.sin(p) * 75); g.lineTo(Math.cos(p) * 85, Math.sin(p) * 85); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.8)'; g.stroke(); }
-  g.textAlign = 'center'; g.fillStyle = '#fff'; try { g.letterSpacing = '-2px'; } catch (e) {}
-  const txt = String(Math.round(v)); g.font = `700 ${txt.length > 2 ? 58 : 68}px system-ui`; g.fillText(txt, -1, 22);
+  g.translate(px / 2, px / 2); g.scale(px / 200, px / 200); g.lineCap = 'butt';
+  const a0 = SPO_A(0), a = SPO_A(v), fast = sstep(55, 125, v);
+  if (v > 1 && g.createConicGradient) {   // the light the needle drags behind it, longer the faster you go
+    const back = Math.min(a - a0, 0.5 + 1.5 * fast), w = g.createConicGradient(a - back, 0, 0); w.addColorStop(0, 'rgba(255,255,255,0)'); w.addColorStop(back / TAU, `rgba(255,255,255,${0.13 + 0.17 * fast})`); w.addColorStop(Math.min(1, back / TAU + 0.0001), 'rgba(255,255,255,0)');
+    g.beginPath(); g.arc(0, 0, 73, a - back, a); g.arc(0, 0, 47, a, a - back, true); g.closePath(); g.fillStyle = w; g.fill();
+  }
+  g.lineWidth = 8;
+  for (let i = 0; i < SPO_N && i * 4 < v; i++) {   // lit blocks: dim at the start of the scale, burning white by the needle
+    const b0 = SPO_A(i * 4) + 0.018, b1 = Math.min(a, SPO_A(i * 4 + 4) - 0.018); if (b1 <= b0) break;
+    g.beginPath(); g.arc(0, 0, 77, b0, b1); g.strokeStyle = `rgba(255,255,255,${(0.42 + 0.58 * Math.pow((i * 4 + 4) / Math.max(4, v), 1.6)).toFixed(3)})`; g.stroke();
+  }
+  if (SPO.peak > v + 1.5) { const p = SPO_A(SPO.peak); g.fillStyle = 'rgba(255,255,255,.9)'; g.save(); g.rotate(p); g.beginPath(); g.moveTo(82, 0); g.lineTo(88, -3); g.lineTo(88, 3); g.closePath(); g.fill(); g.restore(); g.lineWidth = 1.4; g.strokeStyle = 'rgba(255,255,255,.85)'; ray(g, p, 73, 82); }
+  g.save(); g.rotate(a); g.shadowColor = 'rgba(255,255,255,.9)'; g.shadowBlur = (4 + 8 * fast) * px / 200; g.fillStyle = '#fff'; g.beginPath(); g.moveTo(66, -0.5); g.lineTo(93, -1.7); g.lineTo(93, 1.7); g.lineTo(66, 0.5); g.closePath(); g.fill(); g.restore();   // the needle
+  { const l = SPO_L(-SPO.lean), m = Math.PI / 2; if (Math.abs(l - m) > 0.01) { g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(0, 0, 83, Math.min(l, m), Math.max(l, m)); g.stroke(); }
+    g.save(); g.rotate(l); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(85, 0); g.lineTo(78, -3.6); g.lineTo(78, 3.6); g.closePath(); g.fill(); g.restore(); }
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; try { g.letterSpacing = '-2px'; } catch (e) {}
+  const txt = String(Math.round(v)); g.font = `700 ${txt.length > 2 ? 50 : 58}px system-ui`; g.fillText(txt, -1, 1);
+  if (!small) { try { g.letterSpacing = '1px'; } catch (e) {} g.font = '600 9px system-ui'; g.fillStyle = 'rgba(255,255,255,.55)'; g.fillText('TOP ' + Math.round(SPO.peak), 0.5, 50); }
 }
 /* ============================================================== mini map: bottom right. Your way down is always up the map; the
    trail, side trails and kickers are the real ones, and every other rider is on it - pinned to the rim, with how far, when they're off it. */
+const TOPO = { m: new Map(), key: '', T: 64, S: 4, px: 96 };   // the hill itself: 64 m squares of shading, contour lines and trees, each drawn once
+function topoTile(i, j) {
+  const { T, S, px } = TOPO, n = T / S, x0 = i * T, z0 = j * T, N = n + 3, H = new Float32Array(N * N), at = (a, b) => H[(b + 1) * N + a + 1], q = px / n;
+  for (let b = -1; b <= n + 1; b++) for (let a = -1; a <= n + 1; a++) H[(b + 1) * N + a + 1] = terrainH(x0 + a * S, z0 + b * S, false);
+  const c = document.createElement('canvas'); c.width = c.height = px; const g = c.getContext('2d');
+  const sm = document.createElement('canvas'); sm.width = sm.height = n; const sg = sm.getContext('2d'), im = sg.createImageData(n, n);
+  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {   // light from the top left of the hill
+    const gx = (at(a + 1, b) - at(a, b) + at(a + 1, b + 1) - at(a, b + 1)) / (2 * S), gz = (at(a, b + 1) - at(a, b) + at(a + 1, b + 1) - at(a + 1, b)) / (2 * S) + 0.28;
+    const l = clamp((-gx * 0.8 + gz * 0.75) * 0.9, -1, 1), o = (b * n + a) * 4, w = l > 0 ? 255 : 6; im.data[o] = im.data[o + 1] = im.data[o + 2] = w; im.data[o + 3] = Math.abs(l) * (l > 0 ? 105 : 150);
+  }
+  sg.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.drawImage(sm, 0, 0, px, px);
+  g.fillStyle = 'rgba(8,12,17,.34)';
+  for (let b = Math.floor(z0 / TC) - 1; b * TC < z0 + T; b++) for (let a = Math.floor(x0 / TC) - 1; a * TC < x0 + T; a++) { const t = treeAt(a, b); if (!t || t.x < x0 || t.x >= x0 + T || t.z < z0 || t.z >= z0 + T) continue; g.beginPath(); g.arc((t.x - x0) * px / T, (t.z - z0) * px / T, 2.7, 0, TAU); g.fill(); }
+  for (const big of [false, true]) {   // contour lines every 10 m, a heavy one every 50
+    g.beginPath();
+    for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+      const h = [at(a, b), at(a + 1, b), at(a + 1, b + 1), at(a, b + 1)], lo = Math.min(...h), hi = Math.max(...h); if (hi - lo > 60) continue;
+      for (let L = Math.ceil(lo / 10); L * 10 < hi; L++) {
+        if ((L % 5 === 0) !== big) continue; const y = L * 10; let k = 0;
+        for (let e = 0; e < 4; e++) { const p = h[e], r = h[(e + 1) & 3]; if ((p < y) === (r < y)) continue; const t = (y - p) / (r - p), X = e === 0 ? t : e === 1 ? 1 : e === 2 ? 1 - t : 0, Y = e === 0 ? 0 : e === 1 ? t : e === 2 ? 1 : 1 - t; k++ & 1 ? g.lineTo((a + X) * q, (b + Y) * q) : g.moveTo((a + X) * q, (b + Y) * q); }
+      }
+    }
+    g.lineWidth = big ? 3.4 : 2; g.strokeStyle = big ? 'rgba(255,255,255,.62)' : 'rgba(255,255,255,.34)'; g.stroke();
+  }
+  return c;
+}
+function drawTopo(g, X, Z, h, s, reach) {
+  const { T, m } = TOPO, key = mpMap() + SEED; if (key !== TOPO.key) { TOPO.key = key; m.clear(); }
+  const i0 = Math.floor((X - reach) / T), i1 = Math.floor((X + reach) / T), j0 = Math.floor((Z - reach) / T), j1 = Math.floor((Z + reach) / T), t0 = performance.now(); let miss = null, md = 1e9;
+  const c = Math.cos(h), n = Math.sin(h), k = s * T / TOPO.px, rim = (100 + MAPY) / s;
+  g.save(); g.translate(0, MAPY); g.transform(-c * k, -n * k, n * k, -c * k, 0, 0);   // world x runs right to left on the map, downhill is up
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const dx = (i + 0.5) * T - X, dz = (j + 0.5) * T - Z, d = Math.hypot(dx, dz); if (d > rim + T * 0.71) continue;
+    const t = m.get(i + ',' + j); if (t) g.drawImage(t, (i * T - X) * TOPO.px / T, (j * T - Z) * TOPO.px / T, TOPO.px + 0.6, TOPO.px + 0.6); else if (d < md) { md = d; miss = [i, j]; }
+  }
+  g.restore();
+  if (miss) { m.set(miss[0] + ',' + miss[1], topoTile(miss[0], miss[1])); if (m.size > 220) m.delete(m.keys().next().value); }   // one new square a frame, nearest first
+}
+function mapRing(g, h, small) {   // compass bezel: turns with you
+  g.lineWidth = 11; g.strokeStyle = 'rgba(8,11,16,.60)'; g.beginPath(); g.arc(0, 0, 91.6, 0, TAU); g.stroke();
+  g.lineWidth = 0.8; g.strokeStyle = 'rgba(255,255,255,.34)'; g.beginPath(); g.arc(0, 0, 86, 0, TAU); g.stroke();
+  for (let k = 0; k < 72; k += small ? 3 : 1) { const a = k * TAU / 72, q = k % 18 === 0, m = k % 6 === 0; if (q) continue; g.lineWidth = m ? 1.4 : 0.8; g.strokeStyle = `rgba(255,255,255,${m ? .8 : .36})`; ray(g, h - a - Math.PI / 2, m ? 89 : 92, 95.5); }
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `700 ${small ? 13 : 10}px system-ui`;
+  for (const [t, a] of [['S', 0], ['E', Math.PI / 2], ['N', Math.PI], ['W', -Math.PI / 2]]) { const b = h - a; g.save(); g.rotate(b); g.fillStyle = t === 'N' ? '#fff' : 'rgba(255,255,255,.72)'; g.fillText(t, 0, -91.2); if (t === 'N') { g.beginPath(); g.moveTo(0, -84.5); g.lineTo(-3, -80); g.lineTo(3, -80); g.closePath(); g.fill(); } g.restore(); }
+}
 const MAP = { px: 0, r: 130, bg: null }, MAPY = 30;   // you sit a little below the middle, so there's more map ahead of you than behind
 const mapFar = d => d < 995 ? Math.round(d) + ' m' : (d / 1000).toFixed(d < 9950 ? 1 : 0) + ' km';
 function drawMap(dt) {
-  const el = $('map'), px = Math.round((el.clientWidth || 200) * Math.min(2, devicePixelRatio || 1));
-  if (px !== MAP.px) { MAP.px = el.width = el.height = px; MAP.bg = glass(px).c; }
+  const el = $('map'), cw = el.clientWidth || 200, small = cw < 142, px = Math.round(cw * Math.min(2, devicePixelRatio || 1));
+  if (px !== MAP.px) { MAP.px = el.width = el.height = px; MAP.bg = glass(px, small).c; }
   const g = el.getContext('2d'), X = renderPos.x, Z = renderPos.z, h = Math.atan2(CAM.dir.x, CAM.dir.z), sh = Math.sin(h), ch = Math.cos(h), base = KL ? 190 : BC ? 175 : 130;
   const riders = []; let near = 1e9;
   for (const [id, o] of MP.others) {
@@ -5994,14 +6103,14 @@ function drawMap(dt) {
   const s = 90 / MAP.r, sx = (x, z) => -((x - X) * ch - (z - Z) * sh) * s, sy = (x, z) => MAPY - ((x - X) * sh + (z - Z) * ch) * s;
   g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, px, px); g.drawImage(MAP.bg, 0, 0);
   g.translate(px / 2, px / 2); g.scale(px / 200, px / 200);
-  g.save(); g.beginPath(); g.arc(0, 0, 96, 0, TAU); g.clip(); g.lineCap = g.lineJoin = 'round';
+  g.save(); g.beginPath(); g.arc(0, 0, 96, 0, TAU); g.clip(); if (NET) bcTo(Z + 420); drawTopo(g, X, Z, h, s, 130 / s); g.lineCap = g.lineJoin = 'round';
   // the snow: ribbons as wide as the trails really are, sampled at fixed marks so they don't shimmer
   const reach = MAP.r * 1.45, st = MAP.r > 200 ? 8 : 5, za = Math.max(-60, Math.floor((Z - reach) / st) * st), zb = Z + reach + st;
   const ribbon = (z0, z1, x, w, fill) => {
     const pts = []; for (let z = z0; ; z = Math.min(z1, z + st)) { pts.push([x(z), w(z), z]); if (z >= z1) break; }
     g.beginPath(); pts.forEach(([c, hw, z], i) => i ? g.lineTo(sx(c + hw, z), sy(c + hw, z)) : g.moveTo(sx(c + hw, z), sy(c + hw, z)));
     for (let i = pts.length - 1; i >= 0; i--) { const [c, hw, z] = pts[i]; g.lineTo(sx(c - hw, z), sy(c - hw, z)); }
-    g.closePath(); g.fillStyle = fill; g.fill();
+    g.closePath(); g.fillStyle = fill; g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.55)'; g.stroke();   // a crisp edge on every trail
   };
   const bar = (f, z, w) => { const x = f.x; g.save(); g.translate(sx(x, z), sy(x, z)); g.rotate(h); w(); g.restore(); };
   const inked = (draw, w) => { g.lineWidth = w + 2.6; g.strokeStyle = 'rgba(12,16,22,.85)'; draw(); g.stroke(); g.lineWidth = w; g.strokeStyle = '#fff'; draw(); g.stroke(); };
@@ -6027,18 +6136,21 @@ function drawMap(dt) {
     GSC.gates.forEach((q, i) => { if (q.z > za && q.z < zb) { const line = () => { g.beginPath(); g.moveTo(sx(q.xp, q.z), sy(q.xp, q.z)); g.lineTo(sx(q.xo, q.z), sy(q.xo, q.z)); }; if (i === RC.gi) inked(line, 3.4); else { g.lineWidth = 2; g.strokeStyle = i < RC.gi ? 'rgba(12,16,22,.28)' : 'rgba(12,16,22,.8)'; line(); g.stroke(); } } });
     if (GSC.zf < zb) inked(() => { const w = gsW(GSC.zf), c = gsX(GSC.zf); g.beginPath(); g.moveTo(sx(c - w, GSC.zf), sy(c - w, GSC.zf)); g.lineTo(sx(c + w, GSC.zf), sy(c + w, GSC.zf)); }, 2);
   }
+  // how far things are
+  const rr = MAP.r > 235 ? 100 : 50; g.setLineDash([2.5, 3.5]); g.lineWidth = 0.9; g.strokeStyle = 'rgba(12,16,22,.5)'; for (const q of [1, 2]) { g.beginPath(); g.arc(0, MAPY, rr * q * s, 0, TAU); g.stroke(); } g.setLineDash([]);
+  if (cw >= 160) { g.font = '600 8px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 2.4; for (const q of [1, 2]) { const a = -0.62, x = Math.cos(a) * rr * q * s, y = MAPY + Math.sin(a) * rr * q * s; if (Math.hypot(x, y) > 76) continue; g.strokeStyle = 'rgba(12,16,22,.75)'; g.strokeText(rr * q + ' m', x, y); g.fillStyle = 'rgba(255,255,255,.85)'; g.fillText(rr * q + ' m', x, y); } }
   // where you're looking
   g.translate(0, MAPY); g.rotate(-LOOK.yaw); const cone = g.createRadialGradient(0, 0, 4, 0, 0, 44); cone.addColorStop(0, 'rgba(255,255,255,.34)'); cone.addColorStop(1, 'rgba(255,255,255,0)');
   g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 44, -Math.PI / 2 - 0.45, -Math.PI / 2 + 0.45); g.closePath(); g.fillStyle = cone; g.fill();
-  g.restore();
+  g.restore(); mapRing(g, h, small);
   const dart = (x, y, a, z, solid) => { g.save(); g.translate(x, y); g.rotate(a); g.beginPath(); g.moveTo(0, -z); g.lineTo(z * 0.72, z * 0.8); g.lineTo(0, z * 0.38); g.lineTo(-z * 0.72, z * 0.8); g.closePath(); g.lineJoin = 'round'; g.lineWidth = solid ? 4 : 5; g.strokeStyle = solid ? 'rgba(12,16,22,.92)' : '#fff'; g.stroke(); g.fillStyle = solid ? '#fff' : '#12161c'; g.fill(); g.restore(); };   // you're white on black, everyone else is black on white
   dart(0, MAPY, -(R.psi - h + (R.sw ? Math.PI : 0)), 9, true);
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
   const fs = Math.max(11, 10.5 * 200 / (px / Math.min(2, devicePixelRatio || 1)));   // stays readable on a phone-sized map
   riders.sort((a, b) => a.d - b.d); const said = [];   // nearest first, so the closest rider's distance gets the best spot
   for (const o of riders) {
-    let x = sx(o.p.x, o.p.z), y = sy(o.p.x, o.p.z); const m = Math.hypot(x, y), off = m > 84;
-    if (off) { x *= 84 / m; y *= 84 / m; dart(x, y, Math.atan2(x, -y), 9, false); } else dart(x, y, -(o.a - h), 8, false);
+    let x = sx(o.p.x, o.p.z), y = sy(o.p.x, o.p.z); const m = Math.hypot(x, y), off = m > 80;
+    if (off) { x *= 80 / m; y *= 80 / m; dart(x, y, Math.atan2(x, -y), 9, false); } else dart(x, y, -(o.a - h), 8, false);
     const t = mapFar(o.d); g.font = `700 ${fs}px system-ui`;
     const w = g.measureText(t).width / 2 + 3, lx = off ? clamp(x * 0.72, -78 + w, 78 - w) : clamp(x, -78 + w, 78 - w), dy = y - MAPY, up = off ? (y > 0 ? -1 : 1) : (dy > 0) === (Math.abs(y) < 58) ? 1 : -1;   // on the far side of him from you
     let ly = off ? y * 0.72 + (Math.abs(y) < 20 ? fs * up : 0) : y + up * (9 + fs * 0.6);
