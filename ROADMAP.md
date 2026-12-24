@@ -9,6 +9,17 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 - **Riding feel is sacred.** Don't change how riding feels (carving, pop, air, landing physics) as a side effect of mode work.
 - **Minimal HUD.** No HUD beyond the minigame popups, the kicker speed gauge, and anything a mode below explicitly asks for, such as mode 4's distance counter.
 
+## Parks, rails, trails and skis, pass 2 (built Dec 23, 2026)
+
+- **Sections:** `SECT` is the catalogue, each entry built with `sectKit` (rails, kickers, quarter walls, snow blocks, random mirroring) and sorted by class: short/long and simple/crazy. `dealSect` deals them like a shuffled deck, so nothing repeats until the pack is used. To add one, add an entry to `SECT`.
+- **Rails:** `mkRail` takes a list of points (distance along, sideways, height above the hill), so a rail can bend, loop from side to side, sag, arch or kink. `next` links rail-to-rail gaps (left/right picks at a fork), and `railAim` helps the rider come down on the steel when it bends.
+- **Jumps:** kickers can have sawn-off side walls (`cut`) with banners, a steeper lip (`st`) and wavy quarter walls. Brushing a cut wall slides along it (`cutSide`) and is not a crash.
+- **Slopestyle:** the order is `SP_SET`.
+- **Trails:** detours (`KLD`: woods, lane, gully, glade, bobsled) leave a trail at a random point and merge back later, on top of the cut-throughs between trails.
+- **Skis:** `slen` and `stip` in `WARD`, shapes in `SKCUT`, lengths in `SKL`. Looks only.
+- **Tray:** `TOK.tray` is a list of up to six foods; friends get it as one number (`trayCode`).
+- **Online:** the new layouts use the map ids `line3` and `park2`, so someone on an old copy isn't shown on the new snow.
+
 ## Lodges, walking and upgrades (built Dec 23, 2026)
 
 - **On foot:** `R.state === 'walk'`, all state in `WK`. `skisKey` (F, d-pad up, SKIS button) brakes to a stop first. `stepWalk`, `walkCamera` and `poseFoot` do the rest. Slopestyle and Giant Slalom keep the skis on.
