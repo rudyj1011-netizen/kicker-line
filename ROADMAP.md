@@ -20,12 +20,28 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 - **Tray:** `TOK.tray` is a list of up to six foods; friends get it as one number (`trayCode`).
 - **Online:** the new layouts use the map ids `line3` and `park2`, so someone on an old copy isn't shown on the new snow.
 
+## Coach cash-in and race slaloms (built Dec 23, 2026)
+
+- **Points are at risk.** `tpAdd` no longer pays. `coachCash` (on foot, lodge counter, `cash` prompt) turns `TP.score` into dollars at `PAY` points each and sets it to zero. `tpWipe` loses everything. `sure()` asks for a second press before R, View or a pause menu button throws points away, and `beforeunload` warns when closing the page. Only dollars are saved. "Best cash-in" is the most points handed over at once (`kickerline3d_best_cashin`). Slopestyle has no lodge, so it still pays at the finish.
+- **Slaloms:** `klSlalom` deals phrases of gates (`SL_SET`: flow, quick, long, hold, open). The offset of each gate comes from its spacing and from how the trail bends there, so the turns stay holdable. `slLine` is the racing line. `buildSlalom` draws a course one segment at a time, sharing `hingedGate`, `safetyNets` and `finishCorral`-style crowds with Giant Slalom. `slStep` handles pole hits and nets. `SL_MEDAL` sets medal times against `f.par`.
+- **Fixed:** clipping a gate in Giant Slalom called a sound function that no longer existed and stopped the frame. It has its own sound now (`gate`).
+
+## Dollars, gear, lifts and cliff lodges (built Dec 23, 2026)
+
+- **HUD:** `#cash` top left (`cashHud`), score card top right (`distHud`, `tpSide`), combo and last bonus under it (`nowHud`).
+- **Pace:** all food costs $5,930. Estimated for a rider earning about 17,000 points a minute: roughly an hour to max out. Prices are in `FOODS` and `GEAR`.
+- **Gear:** `GEAR` lists what each lodge number adds, `GATE` says which wardrobe choices need buying, `owns` checks it. `TOK.far` is the furthest lodge reached, `TOK.own` what's bought. `wSet` puts on what you own and tries on what you don't (`WD.trial`); `wBuy` pays. `openGear` is the same panel inside a lodge.
+- **Lifts:** `klLifts` places them (`S.lifts`), `klGap` builds a jump with a lift through its gap, `klProve` strings the cable and removes any lift that comes too low, needs towers over 25 m or can't be cleared. `S.pads` levels the ground under stations. `liftOver` pays the bonus.
+- **Cliff lodges:** `h.view`, chosen in `klTown`; `dropOff` carves the slope below, `LGV` is the floor plan with the window counter, `lay(h)` picks the plan.
+- **Saves:** raising `SAVEV` wipes every player's saved scores, dollars and outfit once, the next time they load the game.
+- **Friends must run the same version:** the map id is `line4`.
+
 ## Lodges, walking and upgrades (built Dec 23, 2026)
 
 - **On foot:** `R.state === 'walk'`, all state in `WK`. `skisKey` (F, d-pad up, SKIS button) brakes to a stop first. `stepWalk`, `walkCamera` and `poseFoot` do the rest. Slopestyle and Giant Slalom keep the skis on.
 - **Lodges:** huts of type `lodge`, laid beside the main run in `klLay` every 550 to 1,500 m, kept away from jumps and other trails. `LGE` holds the floor plan, `hutXZ`/`toHut` convert between lodge and world coordinates, `h.sign` is the trail sign.
 - **Guests:** one pool (`NPC`, 17, or 8 on phones) moves to whichever lodge is near.
-- **Tokens and food:** `TOK`, `UP`, `FOODS`, saved under `kickerline3d_bag`. `tokAdd` pays 1 token per 100 points. The demo rider ignores the limits.
+- **Tokens and food:** `TOK`, `UP`, `FOODS`, saved under `kickerline3d_bag`. The coach pays $1 per `PAY` (150) points; `tokAdd` now only pays for a Slopestyle finish. The demo rider ignores the limits.
 - **Tricks:** `UP.spin`, `UP.flip`, `UP.steez` and `UP.grab` gate and scale spins, flips, style and grabs.
 - **Sound:** everything is synthesized in code when the page loads (`SOUNDS`, `LOOPS`); there are no audio files. Impulse responses must use the audio context's own sample rate.
 
@@ -35,8 +51,8 @@ Rebuilt from scratch as the owner asked: "one mega infinite playground". Map id 
 
 - **Mountain:** `klLay` lays out regions: an intersection, three or four spans of trails side by side, then the next intersection. Every trail has a type (`main`, `groom`, `park`, `pipe`, `slalom`, `back`), and the main groomer is always one of the choices. Some backcountry routes swing far out to the side. Everything a trail carries (jumps, rails, gates, pipe) hangs off that trail, in `e.feats`.
 - **Trailheads:** an arch and board over each entrance (`headsOf`), plus trail boards at the intersections.
-- **Life:** lifts with moving chairs and a queue, lodges, cabins, shacks, ski patrol and people (`S.huts`, `S.lift`).
-- **Points (`TP`):** tricks and rails times a combo (up to x4), a trickle for fast clean carving, and bonuses for slaloms, pipes and clean park runs. A wipeout costs 15%, at least 500, never below zero. Friends' totals show under yours; the best total is saved.
+- **Life:** lifts with moving chairs and a queue, lodges, cabins, shacks, ski patrol and people (`S.huts`, `S.lifts`).
+- **Points (`TP`):** tricks and rails times a combo (up to x4), a trickle for fast clean carving, and bonuses for slaloms, pipes and clean park runs. A wipeout loses all of them; see the coach above. Friends' totals show under yours.
 - **Skier and wardrobe:** `skierShape` (one skinned mesh), `skPaint` (one painted picture per rider), `dressSkier`, `WARD` and `LOOKS` (the choices), `fitCode` / `fitRead` (the outfit as a short code, saved in the browser and sent to friends).
 
 **Open**
@@ -49,7 +65,7 @@ Rebuilt from scratch as the owner asked: "one mega infinite playground". Map id 
 
 | Mode | Goal | Score |
 | --- | --- | --- |
-| Kicker Line | pile up points; a wipeout costs 15% | points |
+| Kicker Line | pile up points and cash them in; a wipeout loses them | points |
 | Slopestyle | the most points in one run | points |
 | Giant Slalom | the fastest time | time |
 | Backcountry | as far as you can on one life; a crash sends you back to the top | distance |
