@@ -9,6 +9,15 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 - **Riding feel is sacred.** Don't change how riding feels (carving, pop, air, landing physics) as a side effect of mode work.
 - **Minimal HUD.** No HUD beyond the minigame popups, the kicker speed gauge, and anything a mode below explicitly asks for, such as mode 4's distance counter.
 
+## Lodges, walking and upgrades (built Dec 23, 2026)
+
+- **On foot:** `R.state === 'walk'`, all state in `WK`. `skisKey` (F, d-pad up, SKIS button) brakes to a stop first. `stepWalk`, `walkCamera` and `poseFoot` do the rest. Slopestyle and Giant Slalom keep the skis on.
+- **Lodges:** huts of type `lodge`, laid beside the main run in `klLay` every 550 to 1,500 m, kept away from jumps and other trails. `LGE` holds the floor plan, `hutXZ`/`toHut` convert between lodge and world coordinates, `h.sign` is the trail sign.
+- **Guests:** one pool (`NPC`, 17, or 8 on phones) moves to whichever lodge is near.
+- **Tokens and food:** `TOK`, `UP`, `FOODS`, saved under `kickerline3d_bag`. `tokAdd` pays 1 token per 100 points. The demo rider ignores the limits.
+- **Tricks:** `UP.spin`, `UP.flip`, `UP.steez` and `UP.grab` gate and scale spins, flips, style and grabs.
+- **Sound:** everything is synthesized in code when the page loads (`SOUNDS`, `LOOPS`); there are no audio files. Impulse responses must use the audio context's own sample rate.
+
 ## Kicker Line 2.0 (built Dec 23, 2026)
 
 Rebuilt from scratch as the owner asked: "one mega infinite playground". Map id `line` (`KL`). The earlier generator is kept at `?map=classic`.

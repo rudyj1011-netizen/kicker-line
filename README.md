@@ -13,6 +13,8 @@ A freeski park browser game. Each version is a single HTML file you open in a br
 
 Choose a 2D line from the level select, or open `classic.html?map=line|copper|big|gauntlet|long`.
 
+**Lodges and upgrades.** You start with a 180 from standing, a 360 off a jump, and no flips or grabs. Every 100 points is a token. Lodges stand along the Kicker Line run (a sign on the trail comes first, and they are marked on the mini map). Press **F** to take your skis off and carry them on your shoulder, walk in, and spend tokens on food: donuts for spin speed, pancakes for flips, hot chocolate for steez, and pretzels, tacos, fries and sushi for the safety, mute, tail and japan grabs. Take your tray to a table with **E**; friends on the server can sit down with you. Skis also come off in Backcountry.
+
 The **Wardrobe** on the main menu changes your outfit: ready-made looks, jacket and pants cut, fit and design, colours, helmet or beanie, goggles, gloves, boots, poles and skis. It is saved in the browser, and friends on the multiplayer server see it.
 
 Controls are listed in-game (2D: Esc → Controls).
