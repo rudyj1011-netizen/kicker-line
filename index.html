@@ -5528,7 +5528,7 @@ const SOUNDS = {
     sSnow(B, 11000, 1100, 8500, 1.5, 0.6, 3, 1, e, 0.28); sSnow(B, 1400, 420, 1900, 2, 3, 8, 0.9, e, 0.25, 0.5); sHiss(B, 700, 5200, 0.95, e); sHiss(B, 70, 280, 2.2, e); return sLevel(B, 0.19); },
   powder() { const T = 6.3, B = sNew(T), w = sWander(T, 0.8, 0.82, 1.15); sHiss(B, 160, 1300, 1.0, w); sHiss(B, 1300, 4200, 0.26, w); sHiss(B, 45, 170, 0.9, w); sSnow(B, 6000, 700, 3200, 0.9, 2, 5, 0.5, w, 0.16, 0.8); return sLevel(B, 0.16); },
   // ---- the air
-  wind() { const T = 11.3, B = sNew(T), a = sWander(T, 0.35, 0.72, 1.18); sHiss(B, 60, 420, 1.3, a); sHiss(B, 300, 1500, 0.62, a); sHiss(B, 1300, 4200, 0.13, a); return sLevel(B, 0.16); },
+  wind() { const T = 13.7, B = sNew(T), a = sWander(T, 0.22, 0.70, 1.15), b = sWander(T, 0.3, 0.55, 1.2); sHiss(B, 90, 260, 1.0, a); sHiss(B, 180, 520, 0.55, b); return sLevel(B, 0.16); },   // a light wind: low and soft, no hiss in it
   // ---- steel and plastic
   steel() { const T = 3.1, B = sNew(T), w = sWander(T, 24, 0.5, 1.2); sHiss(B, 1500, 7000, 0.5, w); sSnow(B, 420, 2600, 7800, 9, 4, 16, 0.55, w, 0.5, 0.4); for (const [f, a] of [[540, 0.8], [1180, 1], [1930, 0.8], [3070, 0.5], [4480, 0.3]]) sSnow(B, 95, f * 0.985, f * 1.015, 60, 24, 60, a * 0.9, w, 0.3, 0.3); return sLevel(B, 0.15); },
   plastic() { const T = 3.3, B = sNew(T), w = sWander(T, 17, 0.6, 1.15); sHiss(B, 260, 1500, 1, w); sSnow(B, 700, 500, 2300, 3, 2, 8, 0.7, w, 0.4, 0.4); sHiss(B, 60, 200, 1.2, w); return sLevel(B, 0.16); },
@@ -5600,11 +5600,11 @@ sfx.update = () => {
   const s = R.speed, ride = R.state === 'ride' ? 1 : 0, fly = R.state === 'air' ? 1 : 0, foot = R.state === 'walk', k = Math.min(1, s / 24), e = Math.abs(R.edge), pw = clamp(R.powder, 0, 1), hard = 1 - 0.88 * pw, slide = clamp(R.skid * 0.75 + R.scrub * 0.7 + Math.abs(R.stop) * 1.1, 0, 1.2) * Math.min(1, s / 9), sd = Math.sign(R.edge), inn = sfx.room;
   // on edge, the hiss climbs and tears: it's the pressure under the ski that you hear, so it follows speed and how far he's laid over
   const press = ride * Math.pow(e, 1.35) * Math.pow(k, 1.1) * (1 + 0.5 * Math.min(1, Math.abs(R.lean) / 0.9)) * (1 - 0.55 * Math.min(1, slide));
-  sfx.loop('glide', ride * hard * (0.02 * Math.min(1, s / 1.5) + 0.50 * Math.pow(k, 1.15)) * (1 - 0.45 * e) * (1 - 0.6 * Math.min(1, slide)), 0.72 + 0.42 * k, 2200 + 12500 * k);
-  sfx.loop('carve', hard * 0.72 * press, 0.78 + 0.34 * k + 0.08 * e, 5200 + 13000 * k, -0.38 * sd * e, 0.03);
+  sfx.loop('glide', ride * hard * (0.018 * Math.min(1, s / 1.5) + 0.21 * Math.pow(k, 0.9)) * (1 - 0.45 * e) * (1 - 0.6 * Math.min(1, slide)), 0.72 + 0.26 * k, 1500 + 2300 * k, 0, 0.12);
+  sfx.loop('carve', hard * 0.56 * press, 0.78 + 0.28 * k + 0.08 * e, 4200 + 5800 * k, -0.38 * sd * e, 0.03);
   sfx.loop('scrape', ride * (hard * 0.92 + 0.10) * 1.05 * slide * (0.35 + 0.65 * k), 0.74 + 0.46 * k, 3000 + 9500 * k * hard, 0.12 * sd, 0.03);
   sfx.loop('powder', ride * pw * (0.06 * Math.min(1, s / 2) + 0.85 * Math.pow(k, 0.9)) * (0.8 + 0.45 * e + 0.5 * slide), 0.75 + 0.4 * k, 900 + 3600 * k + 1500 * e, -0.2 * sd * e);
-  sfx.loop('wind', (1 - inn) * (0.028 + (foot ? 0.02 : 0) + 0.62 * Math.pow(Math.min(1.3, s / 30), 2) * (1 + 0.35 * fly)), 0.85 + 0.3 * k, 500 + 3000 * k, 0, 0.25);
+  sfx.loop('wind', (1 - inn) * (0.03 + 0.17 * Math.pow(Math.min(1.2, s / 30), 1.5) * (1 + 0.15 * fly)), 0.9 + 0.14 * k, 420 + 480 * k, 0, 0.6);
   const rl = R.state === 'rail' ? Math.min(1, s / 11) : 0, bx = RL.f?.box; sfx.loop('steel', rl * (bx ? 0.05 : 0.62), 0.8 + 0.3 * k + 0.1 * Math.abs(RL.b), 12000, 0, 0.02); sfx.loop('plastic', rl * (bx ? 0.75 : 0.18), 0.8 + 0.4 * k, 5000, 0, 0.02);
   // friends nearby: hear them come past
   let v = 0, p = 0; for (const [, o] of mates()) { const q = o.sk.root.position; _sv.copy(q).sub(camera.position); const d = _sv.length(), f = o.A.foot ? 0 : Math.min(1, (o.A.speed || 0) / 20) * (1 - (o.A.air || 0)) * 0.55 / (1 + (d / 5) ** 2); if (f > v) { v = f; p = _sv.dot(_sr.set(1, 0, 0).applyQuaternion(camera.quaternion)) / Math.max(2, d); } } sfx.loop('mate', v, 0.95, 9000, p * 0.8, 0.08);
