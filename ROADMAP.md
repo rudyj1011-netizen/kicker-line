@@ -9,6 +9,31 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 - **Riding feel is sacred.** Don't change how riding feels (carving, pop, air, landing physics) as a side effect of mode work.
 - **Minimal HUD.** No HUD beyond the minigame popups, the kicker speed gauge, and anything a mode below explicitly asks for, such as mode 4's distance counter.
 
+## Kicker Line 2.0 (built Dec 23, 2026)
+
+Rebuilt from scratch as the owner asked: "one mega infinite playground". Map id `line` (`KL`). The earlier generator is kept at `?map=classic`.
+
+- **Mountain:** `klLay` lays out regions: an intersection, three or four spans of trails side by side, then the next intersection. Every trail has a type (`main`, `groom`, `park`, `pipe`, `slalom`, `back`), and the main groomer is always one of the choices. Some backcountry routes swing far out to the side. Everything a trail carries (jumps, rails, gates, pipe) hangs off that trail, in `e.feats`.
+- **Trailheads:** an arch and board over each entrance (`headsOf`), plus trail boards at the intersections.
+- **Life:** lifts with moving chairs and a queue, lodges, cabins, shacks, ski patrol and people (`S.huts`, `S.lift`).
+- **Points (`TP`):** tricks and rails times a combo (up to x4), a trickle for fast clean carving, and bonuses for slaloms, pipes and clean park runs. A wipeout costs 15%, at least 500, never below zero. Friends' totals show under yours; the best total is saved.
+- **Skier and wardrobe:** `skierShape` (one skinned mesh), `skPaint` (one painted picture per rider), `dressSkier`, `WARD` and `LOOKS` (the choices), `fitCode` / `fitRead` (the outfit as a short code, saved in the browser and sent to friends).
+
+**Open**
+- The owner has not ridden it yet: tune trail mix, point values and the wipeout cost from their notes.
+- The 760 m Big Air course is only in the classic map.
+- More challenges built on the points.
+- "Riding feel is sacred" still holds: carving, pop, air and landing were not touched.
+
+## Each mode has one goal and one score (Dec 23)
+
+| Mode | Goal | Score |
+| --- | --- | --- |
+| Kicker Line | pile up points; a wipeout costs 15% | points |
+| Slopestyle | the most points in one run | points |
+| Giant Slalom | the fastest time | time |
+| Backcountry | as far as you can on one life; a crash sends you back to the top | distance |
+
 ## Modes
 
 ### 1. X Games freestyle run (1v1)
@@ -17,24 +42,26 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 - Each player's best run counts.
 - Runs are scored on rail grinds, flips, spins, grabs and other tricks.
 - **Difficulty tiers:** bigger jumps and a longer course at higher tiers.
-- **Needs:** rails and grinding (none exist yet), a trick-scoring system, spectator camera, turn-based match flow.
+- **Needs:** spectator camera, turn-based match flow.
+- **Built Dec 23 (first version, single player):** the slopestyle course, rails and boxes with balance, trick scoring, best run and a finish screen. Still to do: 1v1 turns, spectating, difficulty tiers.
 - **Added Dec 16:** this is a terrain park slopestyle run, a mix of rails and jumps. Keep it decently short and not too crazy; the current jumps are a good base. It tracks your trick points. It must work in single player on the GitHub Pages copy as well as 1v1 on the multiplayer server. Rails and grinding are the first big piece to build.
 
 ### 2. Ski racer: giant slalom (1v1)
+- **Status (Dec 23): first version built.** Map id `race` (`GS`, `GSC`, `RC`). One fixed course, 35 gates, about 1.3 km; clean runs take about 65-90 s. A missed gate costs 3 s, a crash only costs the time it takes to get up. With friends on the course everybody waits in the start for one countdown, and the finish card shows all times. Still open: difficulty tiers.
 - A dynamic giant slalom course that's very fast but technical.
 - Both players race down at the same time; the first to the finish wins.
-- Missing a gate needs a penalty; the exact rule is still to be decided.
+- Missing a gate costs 3 seconds.
 - **Difficulty tiers:** speed, gate spacing and how sharp the turns are.
-- **Needs:** finite GS course generation, start countdown, synced start, timing and results screen.
 
 ### 3. Infinite backcountry (co-op)
 - **Status (2026-12-23): first version built.** In `index.html`, map id `back` (`BC`, `bcLayer`, `BCK`, `setWorld`). A graph of lines, new seed per UTC day; riders only see others on the same mountain. Still open: an easy way to join friends (public server).
 - An infinite, generated, beautiful and wild backcountry for friends to explore together.
 - Natural features, powder snow jumps, cliffs and a "really insane and fun" landscape.
-- The goal is exploring and fun, not score.
+- The goal (changed Dec 23): get as far as you can without crashing. One crash and you start again from the top; friends see each other's distance and can restart together.
 - **Needs:** a new terrain generator (off-piste, not a groomed run), deep powder riding, natural jump features, and joining up with friends.
 
 ### 4. OG mode: the current endless game
+- **Superseded Dec 23** by Kicker Line 2.0 above: points instead of distance and lives. The public server idea still stands.
 - The goal is going the distance.
 - Add a distance counter and 3 lives; go as far as you can.
 - The current minigames (slalom, halfpipe, Big Air distance) keep appearing every so often.
