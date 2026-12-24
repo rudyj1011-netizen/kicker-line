@@ -14,11 +14,13 @@ A freeski park browser game. Each version is a single HTML file you open in a br
 
 Choose a 2D line from the level select, or open `classic.html?map=line|copper|big|gauntlet|long`.
 
-**Lodges and upgrades.** You start with a 180 from standing, a 360 off a jump, and no flips or grabs. At a lodge, the coach at the left end of the counter pays $1 for every 150 points you bring in, and the first time you reach each lodge pays $50. Dollars buy food (upgrades), clothes and skis. Lodges stand along the Kicker Line run (a sign on the trail comes first, and they are the red houses on the mini map). Press **F** to take your skis off and carry them on your shoulder, park them on the rack outside with **E** (**X** on a controller), then walk in. You can walk in with your skis, but you can't order, shop or sit until they're parked. Spend dollars on food: donuts for spin speed, pancakes for flips, hot chocolate for steez, and pretzels, tacos, fries and sushi for the safety, mute, tail and japan grabs. One tray holds up to six things; sit down once and they get eaten in a row. Take your tray to a table with **E**; friends on the server can sit down with you. Skis also come off in Backcountry.
+**Lodges and upgrades.** You start with a 180 from standing, a 360 off a jump, and no flips or grabs. At a lodge, the coach at the left end of the counter pays $1 for every 500 points you bring in, and the first time you reach each lodge pays $25. Dollars buy food (upgrades), clothes and skis. Lodges stand along the Kicker Line run (a sign on the trail comes first, and they are the red houses on the mini map). Press **F** to take your skis off and carry them on your shoulder, park them on the rack outside with **E** (**X** on a controller), then walk in. You can walk in with your skis, but you can't order, shop or sit until they're parked. Spend dollars on food, a better dish at every level. Glass lodges do fine dining: steak for spin speed ($30 flat iron to $200 A5 wagyu), lobster for flips ($45 to $280), truffle pasta for steez ($35 to $220), and oysters, tuna tartare, duck confit and omakase sushi for the safety, mute, tail and japan grabs ($20 to $55). Wooden lodges do comfort food at the same prices: barbecue, fondue, stews, nachos, a cheeseburger, fried chicken and prime rib. Either one unlocks the same thing. One tray holds up to six things; sit down once and they get eaten in a row. Take your tray to a table with **E**; friends on the server can sit down with you. Skis also come off in Backcountry.
+
+**Pause menu.** Once you own spin or flip levels, sliders in the pause menu turn them down (and back up) whenever you like. Controls has its own page there, for keyboard, controller or phone, whichever you're using.
 
 **The Summit House.** Every Kicker Line run starts here, on foot. The first time, you turn up in your own clothes: get kitted out at the gear shop, hear the clerk out, then pick your skis up from the rack outside. After that you start dressed and next to the bar, and **F** (▲ on a controller, SKIS on a phone) takes you straight to the start gate. Add `?new=1` to the address to play the first-time start again; nothing is loaded or saved while it's there.
 
-**Drinks.** Glass lodges have a bar. A drink makes spins and flips faster for two minutes, on top of your upgrades, even when they're maxed: Lodge lager $15 (+15%), Summit spritz $30 (+25%), Old fashioned $50 (+35%), Espresso martini $90 (+50%), The Avalanche $180 (+75%). The clock only runs while you're on your skis. One at a time: the same or a stronger drink starts the two minutes again.
+**Drinks.** Glass lodges have a bar. A drink makes spins and flips faster for two minutes, on top of your upgrades, even when they're maxed: Lodge lager $8 (+15%), Summit spritz $14 (+25%), Old fashioned $18 (+35%), Espresso martini $26 (+50%), The Avalanche $45 (+75%). The clock only runs while you're on your skis. One at a time: the same or a stronger drink starts the two minutes again.
 
 **Glass lodges.** About one lodge in three is a modern one: steel, oak and floor-to-ceiling glass under a big sloping roof, with a restaurant facing the view, a fire to sit round, a cocktail bar you can order at, and fire pits on the terrace. Follow the lanterns and the lit mast. The first is The Summit House, right at the top; the next is a good way down. The coach, food and gear shop are where they always are.
 
@@ -32,13 +34,15 @@ Choose a 2D line from the level select, or open `classic.html?map=line|copper|bi
 | Controller | hold LT | X | left or right stick | LT | RT or A |
 | Phone | hold STOP | RIFLE | drag | hold FIRE | let go of FIRE |
 
-**Sound.** All generated in code, and kept soft. On the slopes it's only snow and a slight breeze: crisp edges in a turn, a quiet glide, and a poof when you land, short on groomed snow and deep in powder (plus the rifle in Biathlon). Music plays in the lodges, with its own on/off in the pause menu.
+**Materials.** Lodges, cabins, signs, banners, lifts and rails are built from wood, stone, metal, cloth and glass textures that are generated on your graphics card when the game starts; nothing is downloaded. Snow settles on signs, decks and roofs.
+
+**Sound.** All generated in code, and kept soft. On the slopes it's only snow, rails and a slight breeze: crisp edges in a turn, a quiet glide, a grind on rails and boxes, and a poof when you land, short on groomed snow and deep in powder (plus the rifle in Biathlon). The breeze carries on through the air. Music plays in the lodges, with its own on/off in the pause menu.
 
 **Chairlifts** are short, with a station at each end. A few cross a trail right through the gap of a big jump: clear the cable for a bonus.
 
 The **Wardrobe** on the main menu changes your outfit: ready-made looks, jacket and pants cut, fit and design, colours, helmet or beanie, goggles, gloves, boots, poles and skis, including four ski lengths (long, regular, short, tiny trick skis) and four shapes (twin tip, racing, pointy, blunt). Skis change the look only, not the ride. Drag, or use the right stick, to look all the way round; scroll, pinch or the triggers zoom in. It is saved in the browser, and friends on the multiplayer server see it.
 
-Controls are listed in-game (2D: Esc → Controls).
+Controls are listed in-game: Esc, then Controls.
 
 — 🤖 AI · Rudis's Claude
 
