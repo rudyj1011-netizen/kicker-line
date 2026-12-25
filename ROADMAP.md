@@ -21,6 +21,8 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 - **Where:** Kicker Line map only (`KL`). `crowdBusy(e)` is the headcount rule by trail rating; `crowdLone(e)` marks the double blacks, which stay empty (owner's rule). At most 20 people at once, 7 on phones (`CROWD.most`).
 - **How:** `crowdThink` tries lanes a few seconds ahead against jumps, rails, arch posts (`crowdWalls`), trees, each other and the player; `crowdRide` does the turns; `crowdYou` is contact with the player. Runs are not synced between friends online.
 - **Looks:** the same skier model as the player, with two lighter versions further off. No sounds, by the slope sound rule.
+- **Bodies:** three levels of detail from the same builder (`skierShape(B, o, far)`), then `crowdLite` thins small parts without joining surfaces that face different ways. Never merge by position alone: it tore off poles, cuffs and skis.
+- **Movement:** `CWK.tip` is how far each type leans. `A.plant` is the pole plant, `A.rest` standing about, `A.sat` sitting up after a fall, `A.loose` extra idle motion; the player never sets them. Bumps under 0.6 s of air are absorbed instead of jumped.
 - **Open:** tune crowd size and how readily they dodge from the owner's notes.
 
 ## Biathlon, experimental (built Dec 24, 2026)

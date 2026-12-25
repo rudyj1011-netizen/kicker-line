@@ -4350,9 +4350,9 @@ function skiShape(i, len = 1, tip = 0) {   // one ski (i: which of the pair) wit
   const g = K.done(false); g.computeBoundingSphere(); return g;
 }
 const SKIG = new Map(), SKSHAPES = new Map(), skiGeo = (i, o) => { const k = i + '' + o.slen + o.stip; if (!SKIG.has(k)) SKIG.set(k, skiShape(i, o.slen, o.stip)); return SKIG.get(k); };
-function skierShape(B, o) {   // everything but the skis, for one combination of cut, fit and headgear (the colours are only paint)
-  const key = [o.jcut, o.jfit, o.pfit, o.hat, o.top || 0, o.street || 0].join(); if (SKSHAPES.has(key)) return SKSHAPES.get(key);
-  const K = new SkinKit(), Q = o.hat === 2 && !o.street ? 0.36 : TOUCH ? 0.62 : 1, sd = n => Math.round(n * Q / 2) * 2, jl = o.jfit / 2, pl = o.pfit / 2, puff = o.jcut === 1, jAmp = lerp(0.0078, 0.0185, jl) * (puff ? 0.28 : 1), pAmp = lerp(0.0082, 0.0205, pl), hip = B.pelvis, hd = B.head, ch = B.chest;
+function skierShape(B, o, far = 0) {   // everything but the skis, for one combination of cut, fit and headgear (the colours are only paint). far: 1 or 2 for a lighter figure
+  const key = [o.jcut, o.jfit, o.pfit, o.hat, o.top || 0, o.street || 0, far].join(); if (SKSHAPES.has(key)) return SKSHAPES.get(key);
+  const K = new SkinKit(), Q = far ? [0, 0.36, 0.17][far] : o.hat === 2 && !o.street ? 0.36 : TOUCH ? 0.62 : 1, sd = n => Math.max(far ? 4 : 0, Math.round(n * Q / 2) * 2), jl = o.jfit / 2, pl = o.pfit / 2, puff = o.jcut === 1, fold = [1, 0.6, 0.25][far], jAmp = lerp(0.0078, 0.0185, jl) * (puff ? 0.28 : 1) * fold, pAmp = lerp(0.0082, 0.0205, pl) * fold, hip = B.pelvis, hd = B.head, ch = B.chest;
   const baffle = d => puff ? 0.0125 * (Math.pow(Math.abs(Math.sin(Math.PI * d)), 0.55) - 0.55) : 0;
   // seat
   const seat = skCurve([[-0.128, 0.085, 0.060, -0.012], [-0.10, 0.158, 0.108, -0.022], [-0.05, 0.184, 0.140, -0.024], [0.0, 0.178, 0.136, -0.020], [0.04, 0.156, 0.112, -0.012], [0.07, 0.130, 0.09, -0.004]]);
@@ -4834,7 +4834,7 @@ function skierDynamics(A, time) {
   const floatTarget = A.air * sstep(0.085, 0.34, A.airT) * sstep(0.09, 0.43, A.left);
   P.float = skiFollow(P.float, floatTarget, floatTarget > P.float ? 13 : 20, dt);
   P.spin = skiFollow(P.spin, A.air * skiSat(A.spin / 5.8), 15, dt);
-  P.wipe = skiFollow(P.wipe, A.flail ? 1 : 0, 12, dt);
+  P.wipe = skiFollow(P.wipe, +A.flail || 0, 12, dt);
   P.steez = skiFollow(P.steez || 0, A.steez || 0, 3, dt); shapeStep(P, A, dt, reset);
 
   if (A.switch && Math.abs(P.switchLook) < 0.08) {
@@ -4894,7 +4894,7 @@ function poseRide(A, time) {
   const vary = A.vary || 0, vr = k => 2 * (Math.sin(vary * 91.7 + k * 37.3) * 4375.85 % 1 + 1) % 2 - 1;
   const va = vr(1), vb = vr(2), vc = vr(3), vd = vr(4), tweak = A.tweak * (0.75 + 0.35 * va);
   const n1 = vnoise(time * 0.31, vary * 9, 631), n2 = vnoise(time * 0.43, 4.7, 632), n3 = vnoise(time * 0.22, 8.1, 633), n4 = vnoise(time * 0.57, 2.9, 634);
-  const live = 1 - flail, calm = live * (1 - 0.65 * Math.abs(carve)) * (1 - 0.6 * A.tuck);
+  const live = 1 - flail, calm = live * (1 - 0.65 * Math.abs(carve)) * (1 - 0.6 * A.tuck) * (A.loose ? 1.5 : 1), idle = (A.rest || 0) * live, sat = sstep(0, 1, A.sat || 0);
   const shifty = float * (1 - gw) * (1 - skiSat(Math.abs(A.spin) * 0.7)) * (1 - sw) * (1 - 0.7 * A.tuck) * (0.55 + 0.7 * steez) * Math.sign(vb) * (0.6 + 0.5 * Math.abs(vb)) * sstep(0.15, 0.95, A.airT) * (0.8 + 0.35 * Math.sin(A.airT * 1.9 + vc));   // a shifty: hips one way, shoulders the other, swung out slow and brought back for the landing
   const suck = float * (1 - gw) * (1 - sw) * (0.5 + 0.5 * va) * sstep(0.1, 0.7, A.airT);   // some airs he pulls his knees up, some he hangs long
 
@@ -4962,6 +4962,9 @@ function poseRide(A, time) {
     pelvisBank += flail * 0.30 * Math.sin(time * 5.4);
   }
 
+  if (idle > 0.01) { const m = vnoise(time * 0.23, 6.1, 651); hipX += 0.085 * m * idle; pelvisBank += 0.10 * m * idle; chestBank -= 0.07 * m * idle; hipY = lerp(hipY, 0.955, 0.8 * idle); hipZ = lerp(hipZ, -0.045, 0.8 * idle); pitch = lerp(pitch, 0.13 + 0.10 * vnoise(time * 0.19, 2.2, 652), 0.8 * idle); }   // standing about: weight on one leg, then the other
+  if (sat > 0) { const m = vnoise(time * 0.9, 3.4, 653); hipY = lerp(hipY, 0.20, sat); hipZ = lerp(hipZ, -0.50, sat); hipX = lerp(hipX, 0, sat); pitch = lerp(pitch, 0.10 + 0.14 * m, sat); pel = lerp(pel, -0.18, sat); chestYaw = lerp(chestYaw, 0.22 * m, sat); chestBank = lerp(chestBank, 0.05 * m, sat); hipYaw *= 1 - sat; pelvisBank *= 1 - sat; }   // sat down in the snow
+
   const gk = A.gun > 1 ? sstep(1, 2, A.gun) * (1 - flail) : 0; if (gk > 0) { pitch = lerp(pitch, -0.02, gk); pel = lerp(pel, 0.02, gk); chestYaw = lerp(chestYaw, 0.62, gk); hipYaw = lerp(hipYaw, 0.26, gk); chestBank = lerp(chestBank, 0.05, gk); hipX = lerp(hipX, 0.03, gk); }   // side-on, left shoulder to the targets
   P.hip.set(hipX, hipY, hipZ);
   P.pelvisQ.setFromEuler(P.e.set(flail > 0.01 ? pitch * 0.24 : pel, hipYaw, pelvisBank, 'ZXY'));
@@ -4988,7 +4991,7 @@ function poseRide(A, time) {
   // spot the landing ahead of the shoulders, rather than following the hips.
   const headYaw = groundWeight * (-0.54 * downhill + 0.14 * carve + 0.13 * rate)
     - 0.50 * stp + 0.96 * spin + 1.19 * switchLook + gw * (gr ? gr.look : 0)
-    + calm * (1 - 0.8 * sw) * (0.10 * n2 + 0.62 * sstep(0.34, 0.62, Math.abs(n3)) * Math.sign(n3) * (1 - 0.8 * gw)) + 0.18 * vd * float;   // now and then he looks around
+    + calm * (1 - 0.8 * sw) * (0.10 * n2 + 0.62 * sstep(0.34, 0.62, Math.abs(n3)) * Math.sign(n3) * (1 - 0.8 * gw)) + 0.18 * vd * float + 0.75 * idle * (1 - 0.5 * sat) * vnoise(time * 0.33, 5.5, 654);   // now and then he looks around
   const headPitch = (0.065 - 0.69 * P.slope * groundWeight +
     0.135 * compression + 0.12 * tuck + 0.08 * impact) * (1 - sw) + (sw > 0 ? shp[3] * sw * (1 - gw) : 0) +
     (gr ? gr.nod * gw : 0) + flail * 0.41 * Math.sin(time * 6.1);
@@ -5139,6 +5142,9 @@ function poseRide(A, time) {
     }
     if (steez > 0.01) { const q = steez * groundWeight * live * (1 - ast) * (1 - arl) * (1 - 0.8 * speedTuck) * (1 - 0.35 * Math.abs(carve)); dx = lerp(dx, sg * (0.13 + 0.03 * n3 * sg), 0.75 * q); dy = lerp(dy, -0.475 + 0.03 * n1 * sg, 0.8 * q); dz = lerp(dz, 0.19 + 0.05 * n2 * sg, 0.7 * q); }   // steez: hands down, nothing to prove
 
+    if (idle > 0.01) { const q = 0.85 * idle; dx = lerp(dx, sg * (0.10 + 0.03 * n1), q); dy = lerp(dy, -0.40 + 0.03 * n2 * sg, q); dz = lerp(dz, 0.30, q); }   // leaning on his poles
+    if (sat > 0) { const up = i ? sstep(0.1, 0.5, vnoise(time * 0.5, 1.7, 655)) : 0; dx = lerp(dx, sg * lerp(0.17, 0.02, up), sat); dy = lerp(dy, lerp(-0.47, -0.16, up), sat); dz = lerp(dz, lerp(-0.20, 0.34, up), sat); }   // hands in the snow behind him, one wiping the goggles now and then
+    const pk = Math.max(0, sg * (A.plant || 0)); if (pk > 0) { dz += 0.17 * pk; dy += 0.045 * pk; dx -= 0.02 * sg * pk; }   // pole plant
     if (P.fp > 0.01) { const q = 0.8 * P.fp * groundWeight * live * (1 - arl), s = 1 - 0.8 * ast; dx = lerp(dx, sg * (0.13 + 0.05 * n2 * sg + 0.06 * speed), q); dy = lerp(dy, -0.215 - 0.36 * ast + 0.05 * inside * s + 0.02 * n1 * sg, q); dz = lerp(dz, 0.47 + 0.05 * outside * s, q); }   // seen from his own eyes: gloves up in front
 
     // Wrap the arms toward the direction of travel through a spin.
@@ -5207,6 +5213,8 @@ function poseRide(A, time) {
         -0.67 + 0.37 * Math.cos(time * 8.4 + i * 2.2));
       a.lerp(b, flail);
     }
+    if (pk > 0) a.lerp(b.set(sg * 0.12, -drop, 0.8 * back), pk);
+    if (idle > 0.01) a.lerp(b.set(sg * 0.16, -Math.max(0.5, drop), 0.55 * back), 0.9 * idle * (1 - sat)); if (sat > 0) a.lerp(b.set(sg * 0.75, -0.10, 0.75), sat);
     if (gk > 0) a.lerp(b.set(sg * 0.10, -1.12, -0.10), gk);   // poles hang from their straps
     a.normalize().negate();
     side.pole.position.copy(hand);
@@ -5881,7 +5889,7 @@ const trackGeo = new THREE.BufferGeometry();
 // Tracks press shade into the snow rather than painting over it, so they sit right in sun and in shadow alike.
 const trackMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, fog: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor });
-trackMat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', 'gl_FragColor = vec4(mix(vec3(1.0), vColor.rgb, vColor.a * (1.0 - smoothstep(60.0, 160.0, 1.0 / gl_FragCoord.w))), 1.0);'); };
+trackMat.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', 'gl_FragColor = vec4(mix(vec3(1.0), clamp(vColor.rgb, 0.33, 1.0), clamp(vColor.a, 0.0, 1.0) * (1.0 - smoothstep(60.0, 160.0, 1.0 / gl_FragCoord.w))), 1.0);'); };
 const trackMesh = new THREE.Mesh(trackGeo, trackMat);
 trackMesh.frustumCulled = false; trackMesh.renderOrder = 1; scene.add(trackMesh);
 let trackHead = 0, trackDirty = false;
@@ -7635,11 +7643,11 @@ function npcStep(dt) {
    the green runs and round the lodges, fewer on the blues and in the park, hardly anyone on a black, and nobody on a double black. They see you
    coming and move over. They're as solid as a tree, though: ski into one at speed and you both go down. */
 const CROWD = { most: TOUCH ? 7 : 20, pool: [], list: [], t: 0, made: 0, fresh: true, on: true, lx: 0, lz: -1e9, world: null, grace: 0, landT: 9, hits: 0 };
-const CWK = {   // speed, how wide the turns swing (m), how long one takes (s), how low he rides, how much the skis slip, how often a jump looks tempting
-  learner: { v: [4.6, 6.4], amp: [4.5, 7.5], per: [7.5, 10], low: 0.10, skid: 0.35, send: 0, plow: 1 },
-  easy: { v: [7.4, 9.6], amp: [3.2, 5.6], per: [5, 6.8], low: 0.08, skid: 0.22, send: 0, plow: 0 },
-  cruiser: { v: [9.8, 12.6], amp: [2.6, 4.8], per: [3.9, 5.2], low: 0.12, skid: 0.08, send: 0.18, plow: 0 },
-  carver: { v: [12.6, 15.8], amp: [2.2, 3.8], per: [2.9, 3.9], low: 0.20, skid: 0.02, send: 0.45, plow: 0 },
+const CWK = {   // how far he'll lean, speed, how wide the turns swing (m), how long one takes (s), how low he rides, how much the skis slip, how often a jump looks tempting
+  learner: { tip: 0.16, v: [4.6, 6.4], amp: [4.5, 7.5], per: [7.5, 10], low: 0.10, skid: 0.35, send: 0, plow: 1 },
+  easy: { tip: 0.46, v: [7.4, 9.6], amp: [3.2, 5.6], per: [5, 6.8], low: 0.08, skid: 0.22, send: 0, plow: 0 },
+  cruiser: { tip: 0.60, v: [9.8, 12.6], amp: [2.6, 4.8], per: [3.9, 5.2], low: 0.12, skid: 0.08, send: 0.18, plow: 0 },
+  carver: { tip: 0.80, v: [12.6, 15.8], amp: [2.2, 3.8], per: [2.9, 3.9], low: 0.20, skid: 0.02, send: 0.45, plow: 0 },
 };
 const crowdBusy = e => e.type === 'main' ? 1 : e.type === 'groom' ? (e.lv < 1 ? 0.85 : 0.42) : e.type === 'park' ? 0.36 : e.type === 'back' && e.lv < 2 && !e.far ? 0.09 : 0;   // the signs' own ratings: green, blue, orange, black. Double black, the slalom, the pipe and the little ways through the woods: just you
 const crowdLone = e => !!e && e.type === 'back' && (e.lv > 1 || !!e.far);
@@ -7661,10 +7669,11 @@ function crowdWalls(e) {   // what he has to go round on this trail: { a, b: fro
   if (S) for (const h of headsOf(S)) if (h.z > e.z0 - 2 && h.z < e.z1 + 2) for (const q of [-1, 1]) L.push({ a: h.z - 2.5, b: h.z + 1.5, l: () => h.x + q * h.hw - 1.3, r: () => h.x + q * h.hw + 1.3 });   // the posts of the trailhead arches
   return L;
 }
-function crowdLite(g) {   // the same figure with far fewer corners, for further off: neighbouring points on one bone are taken as one
-  if (g.userData.lite) return g.userData.lite; const P = g.attributes.position.array, B = g.attributes.skinIndex ? g.attributes.skinIndex.array : null, X = g.index.array, n = P.length / 3;
-  return g.userData.lite = [0.021, 0.05].map(c => { const seen = new Map(), to = new Uint32Array(n), ix = []; for (let i = 0; i < n; i++) { const k = ((((B ? B[i * 4] : 0) * 512 + Math.round(P[i * 3] / c) + 256) * 512) + Math.round(P[i * 3 + 1] / c) + 256) * 512 + Math.round(P[i * 3 + 2] / c) + 256, s = seen.get(k); if (s === undefined) { seen.set(k, i); to[i] = i; } else to[i] = s; }
-    for (let i = 0; i < X.length; i += 3) { const a = to[X[i]], b = to[X[i + 1]], d = to[X[i + 2]]; if (a !== b && b !== d && a !== d) ix.push(a, b, d); } const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(ix); q.boundingSphere = g.boundingSphere; return q; });
+function crowdLite(g, c) {   // small parts with fewer corners: points close together are taken as one, but only if they face the same way and wear the same paint, so thin things stay whole
+  const key = 'lite' + c; if (g.userData[key]) return g.userData[key]; const P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv.array, B = g.attributes.skinIndex ? g.attributes.skinIndex.array : null, X = g.index.array, n = P.length / 3, seen = new Map(), to = new Uint32Array(n), ix = [], r = (v, k) => Math.round(v / k);
+  for (let i = 0; i < n; i++) { const j = i * 3, big = v => Math.abs(v) > 0.38 ? Math.sign(v) : 0, k = `${B ? B[i * 4] : 0},${r(P[j], c)},${r(P[j + 1], c)},${r(P[j + 2], B ? c : c * 5)},${big(N[j])},${big(N[j + 1])},${big(N[j + 2])},${r(U[i * 2], 0.03)},${r(U[i * 2 + 1], 0.03)}`, q = seen.get(k); if (q === undefined) { seen.set(k, i); to[i] = i; } else to[i] = q; }
+  for (let i = 0; i < X.length; i += 3) { const a = to[X[i]], b = to[X[i + 1]], d = to[X[i + 2]]; if (a !== b && b !== d && a !== d) ix.push(a, b, d); }
+  const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(ix); q.boundingSphere = g.boundingSphere; return g.userData[key] = q;
 }
 let cwShadeM = null;
 function crowdShade() {   // a soft patch of shade under the ones too far off for a real shadow
@@ -7674,8 +7683,8 @@ function crowdShade() {   // a soft patch of shade under the ones too far off fo
 function crowdMake(i) {
   const Q = rng(4100 + i * 53), r = n => Math.floor(Q() * n), a = LOOKS[(i * 5 + 1) % 9][1], b = LOOKS[r(9)][1], c = LOOKS[r(9)][1], kid = !TOUCH && i % 5 === 3, k = [0.95 + 0.09 * Q(), 0.70][+kid];   // (9: the plainer half of the looks)
   const sk = makeSkier({ ...a, p1: b.p1, p2: b.p2, ppat: 0, jpat: Q() < 0.45 ? 0 : a.jpat, hat: kid || Q() < 0.8 ? 0 : 1, h1: c.h1, s1: c.s1, s2: c.s2, s3: c.s3, spat: c.spat, neck: b.neck, lens: b.lens, slen: 1, stip: 0, top: 0, jcut: 0, jfit: 1, pfit: 1, skin: SKINS[r(SKINS.length)], hair: ['#2a1c14', '#5a3a22', '#171310', '#a87b46', '#7a2f1a'][r(5)] }, 512);
-  sk.root.visible = false; scene.add(sk.root); const S = sk.body.sides.map(s => s.skiM); sk.lod = [[sk.mesh.geometry, ...S.map(m => m.geometry)], ...[0, 1].map(q => [crowdLite(sk.mesh.geometry)[q], ...S.map(m => crowdLite(m.geometry)[q])])];
-  return { sk, kid, k, shade: crowdShade(), pose: makePose(), n: null, A: { ...skierInput, grab: null, vary: Q(), rest: 0, plow: 0 } };
+  sk.root.visible = false; scene.add(sk.root); const S = sk.body.sides.map(s => s.skiM); sk.lod = [0, 1, 2].map(q => [q ? crowdLite(skierShape(sk.body, sk.fit, q), [0, 0.012, 0.028][q]) : sk.mesh.geometry, ...S.map(m => q ? crowdLite(m.geometry, [0, 0.010, 0.022][q]) : m.geometry)]);
+  return { sk, kid, k, shade: crowdShade(), pose: makePose(), n: null, off: 40 + i * 37.7, A: { ...skierInput, grab: null, vary: Q(), rest: 0, plow: 0, sat: 0, plant: 0, loose: 1 } };
 }
 const cwR = (a, b) => a + (b - a) * Math.random(), cwN = new V3(), cwV = new V3(), cwQ = new THREE.Quaternion();
 function cwHid(x, z) {   // behind a rise, from where the camera is?
@@ -7748,7 +7757,7 @@ function crowdRide(n, dt) {   // the skiing itself
   if ((n.t -= dt) < 0) { n.t = 0.11 + 0.05 * Math.random(); crowdThink(n); }
   const w = TAU / n.per, was = Math.sin(n.ph), W = crowdSide(n, n.z), f = n.jump; n.ph = (n.ph + w * dt) % TAU;
   if ((Math.sin(n.ph) > 0) !== (was > 0)) { n.per = clamp(n.p0 * cwR(0.86, 1.18), 2.6, 11); n.a1 = n.a0 * (Math.random() < 0.13 && !K.plow ? 0.25 : cwR(0.72, 1.2)); }   // no two turns the same, and now and then he just lets them run
-  let amp = Math.min(n.a1 ?? n.a0, Math.max(0.4, W - Math.abs(n.goal) + 0.4), 0.80 * n.v / w, Math.max(0.5, n.room ?? 9)) * (1 - 0.72 * n.calm), vt = n.vb * clamp(0.52 + 1.9 * tilt, 0.55, 1.18), gain = 2.4;
+  let amp = Math.min(n.a1 ?? n.a0, Math.max(0.4, W - Math.abs(n.goal) + 0.4), 0.80 * n.v / w, Math.max(0.5, n.room ?? 9)) * (1 - 0.5 * n.calm), vt = n.vb * clamp(0.52 + 1.9 * tilt, 0.55, 1.18), gain = 2.4;
   { const q = 6 + n.v * 1.1, bend = Math.abs(cwX(n, n.z + q + 9) - 2 * cwX(n, n.z + q) + cwX(n, n.z + q - 9)) / 81; vt = Math.min(vt, Math.sqrt((K.plow ? 2.2 : 4.6) / (bend + 0.008))); }
   if (n.tight && !f) vt = Math.min(vt, 7.5); if (n.pal) vt += clamp((n.pal.z - 5 - n.z) * 0.22, -2.5, 3); if (n.mode === 'pull') { n.goal = n.side * Math.max(2, W); amp *= 0.3; const d = Math.abs(n.x - X0 - n.goal); vt = d < 2.2 ? 0 : Math.min(vt, 3 + d); }
   if (f) { if (!n.off && n.z > f.z0 + f.Lr + 8 || Math.abs(n.x - f.x) > 2.2 && n.z > f.z0 - 7) n.jump = null; else { n.goal = f.x - cwX(n, n.z); n.calm = 1; amp = 0; vt = kickSpeed(f.size) / 1.03; gain = 5; } }
@@ -7788,23 +7797,25 @@ function crowdBody(n, dt) {   // feet on the snow, or off it, and the figure put
   const q = n.q, A = q.A, r = q.sk.root, h = terrainH(n.x, n.z, true), f = n.jump, was = n.y;
   if (n.off) { n.air += dt; n.vy -= G * dt; n.y += n.vy * dt; if (n.y <= h) { n.land = clamp((n.air - 0.2) * 0.7, 0.1, 0.8); n.y = h; n.off = 0; n.vy = 0; if (!f || n.z > f.z0 + f.Lr) n.jump = null; n.grab = null; n.psi = wrapPi(n.psi); n.spin = 0; if (n.land > 0.3) burst(cwV.set(n.x, n.y, n.z), cwN.set(Math.sin(n.psi) * n.v, 0, Math.cos(n.psi) * n.v), 16, 1); n.age0 = 0; } }
   else { const lip = f && n.z > f.z0 + f.Lr - 0.5 && n.z < f.z0 + f.Lr + 3, k = lip ? 1 : f ? 9 : 4.2, y = n.y + n.vy * dt - 0.5 * k * G * dt * dt; n.age0 = (n.age0 ?? 9) + dt;
-    if (y > h + (lip ? 0 : 0.14) && n.v > 4 && n.age0 > 0.25) { n.off = 1; n.air = 0; n.y = Math.max(y, h); n.T = 0.4; for (let t = 0.1, Y = n.y, v = n.vy; t < 4; t += 0.05) { v -= G * 0.05; Y += v * 0.05; if (Y < terrainH(n.x + Math.sin(n.psi) * n.v * t, n.z + Math.cos(n.psi) * n.v * t, true)) { n.T = t; break; } }
+    let go = y > h + (lip ? 0 : 0.14) && n.v > 4 && n.age0 > 0.25; if (go && !lip) { if (n.hop > clock) go = false; else { let t = 0.1, Y = y, v = n.vy; for (; t < 0.65; t += 0.09) { v -= G * 0.09; Y += v * 0.09; if (Y < terrainH(n.x + Math.sin(n.psi) * n.v * t, n.z + Math.cos(n.psi) * n.v * t, true)) break; } if (t < 0.6) { go = false; n.hop = clock + 0.12; } } }
+    if (go) { n.off = 1; n.air = 0; n.y = Math.max(y, h); n.T = 0.4; for (let t = 0.1, Y = n.y, v = n.vy; t < 4; t += 0.05) { v -= G * 0.05; Y += v * 0.05; if (Y < terrainH(n.x + Math.sin(n.psi) * n.v * t, n.z + Math.cos(n.psi) * n.v * t, true)) { n.T = t; break; } }
       n.grab = n.T > 1.1 && Math.random() < 0.5 ? GRABS[['safety', 'mute', 'tail'][Math.floor(Math.random() * 3)]] : null; n.turn = n.T > 1.4 && !n.grab && Math.random() < 0.3 ? Math.random() < 0.5 ? -1 : 1 : 0; q.A.vary = Math.random(); }
-    else { n.y = y > h ? Math.max(h, n.y - 2.5 * dt) : h; const v = (n.y - was) / Math.max(dt, 1e-3); n.vy = lerp(n.vy, clamp(v, -14, 14), lip ? 0 : 1 - Math.exp(-dt * (f ? 60 : 22))); } }
+    else { n.y = Math.max(h, lerp(Math.max(h, n.y + n.vy * dt), h, 1 - Math.exp(-dt * 16))); const v = (n.y - was) / Math.max(dt, 1e-3); n.vy = lerp(n.vy, clamp(v, -14, 14), lip ? 0 : 1 - Math.exp(-dt * (f ? 60 : 22))); } }
   n.land = Math.max(0, n.land - dt * 1.7); n.spin = n.off && n.turn ? n.turn * TAU * sstep(0.1, 0.92, n.air / n.T) : 0;
   const dx = n.x - camera.position.x, dz = n.z - camera.position.z, far = Math.hypot(dx, dz), show = far < 14 || far < 400 && (dx * CAM.view.x + dz * CAM.view.z) / far > Math.min(0.30, FOV.side - 0.15);
-  r.scale.setScalar(q.k * Math.min(1, 0.02 + n.up)); n.up += dt * 1.4; r.visible = show; const sh = !TOUCH && far < 62, lod = far < 26 ? 0 : far < 85 ? 1 : 2; q.shade.visible = show && !sh && far < 190 && !n.off; if (!show) { q.pose.lastTime = NaN; return; }
+  r.scale.setScalar(q.k * Math.min(1, 0.02 + n.up)); n.up += dt * 1.4; r.visible = show; const sh = !TOUCH && far < 62, lod = far < 17 ? 0 : far < 65 ? 1 : 2; q.shade.visible = show && !sh && far < 190 && !n.off; if (!show) { q.pose.lastTime = NaN; return; }
   if (n.lod !== lod || q.lod !== lod) { n.lod = q.lod = lod; q.sk.mesh.geometry = q.sk.lod[lod][0]; q.sk.body.sides.forEach((s, i) => { s.skiM.geometry = q.sk.lod[lod][i + 1]; s.skiM.castShadow = sh && lod < 2; }); } if (q.sk.mesh.castShadow !== sh) q.sk.mesh.castShadow = sh;
   if (!n.off) { const g = 0.7, s = Math.sin(n.psi), c = Math.cos(n.psi), a = (terrainH(n.x + s * g, n.z + c * g, true) - terrainH(n.x - s * g, n.z - c * g, true)) / (2 * g), b = (terrainH(n.x + c * 0.4, n.z - s * 0.4, true) - terrainH(n.x - c * 0.4, n.z + s * 0.4, true)) / 0.8; cwN.set(-(s * a + c * b), 1, -(c * a - s * b)).normalize(); n.nrm.lerp(cwN, 1 - Math.exp(-dt * 16)).normalize(); }
   else { const t = Math.min(4, n.T), g = 0.8, x = n.x + Math.sin(n.psi) * n.v * Math.max(0, t - n.air), z = n.z + Math.cos(n.psi) * n.v * Math.max(0, t - n.air); cwN.set(0, 1, -(terrainH(x, z + g, true) - terrainH(x, z - g, true)) / (2 * g)).normalize(); n.nrm.lerp(cwN, 1 - Math.exp(-dt * (0.8 + 3.2 * clamp(n.air / n.T, 0, 1)))).normalize(); }
-  const rest = n.mode === 'rest' || n.lead && n.v < 0.4, lat = n.yr * n.v; n.lean += ((n.off || rest ? 0 : clamp(Math.atan2(lat, G) * 0.94, -0.95, 0.95)) - n.lean) * (1 - Math.exp(-dt * 9)); const edge = n.off ? 0 : clamp(lat / 7.5, -1, 1), psi = n.psi + n.spin;
+  const rest = n.mode === 'rest' || n.lead && n.v < 0.4, lat = n.yr * n.v; n.lean += ((n.off || rest ? 0 : n.K.tip * skiSat(Math.atan2(lat, G) * (n.K.plow && n.teach ? 3 : 1) / n.K.tip)) - n.lean) * (1 - Math.exp(-dt * 9)); const edge = n.off ? 0 : clamp(lat / (n.K.plow && !n.teach ? 13 : 7.5), -1, 1), psi = n.psi + n.spin;
   cwN.copy(n.nrm); _bz.set(Math.sin(psi), 0, Math.cos(psi)); _bz.addScaledVector(cwN, -_bz.dot(cwN)).normalize(); _bx.crossVectors(cwN, _bz).normalize(); _by.copy(cwN).multiplyScalar(Math.cos(n.lean)).addScaledVector(_bx, Math.sin(n.lean)).normalize(); _bx.crossVectors(_by, _bz).normalize(); _bz.crossVectors(_bx, _by).normalize(); r.quaternion.setFromRotationMatrix(_mb.makeBasis(_bx, _by, _bz)); r.position.set(n.x, n.y, n.z);
-  if (n.down) { const k = sstep(0, 0.35, n.down) * (1 - sstep(3.6, 4.6, n.down)); cwQ.setFromAxisAngle(_skZ, n.side * 1.42 * k); r.quaternion.multiply(cwQ); r.position.addScaledVector(cwN, 0.16 * k); }
+  if (n.down) { const k = sstep(0, 0.4, n.down) * (1 - sstep(0.75, 1.5, n.down)); cwQ.setFromAxisAngle(_skZ, n.side * 1.25 * k); r.quaternion.multiply(cwQ); r.position.addScaledVector(cwN, 0.16 * k); }
   if (q.shade.visible) { const m = q.shade; m.position.set(n.x - SUN_DIR.x * 0.7, n.y + 0.06, n.z - SUN_DIR.z * 0.7); m.quaternion.setFromUnitVectors(_up, cwN); m.scale.set(1.5, 1, 2.1); }
   if (far > 90 && (n.sk = (n.sk || 0) + 1) % (far > 180 ? 4 : 2)) return;   // far off, the pose is worked out less often
-  A.speed = n.v; A.edge = edge; A.carve = edge; A.lean = n.lean; A.air = n.off ? 1 : 0; A.airT = n.off ? n.air : 0; A.left = n.off ? Math.max(0, n.T - n.air) : 0; A.popped = !!(n.off && n.T > 0.6); A.crouch = n.off ? 0.3 : clamp(n.K.low + 0.30 * Math.abs(edge) * Math.min(1, n.v / 14) + 0.55 * n.land + (f ? 0.35 : 0), 0, 1); A.land = n.land; A.load = 0; A.speedTuck = f && !n.off ? 0.55 : 0; A.skid = n.K.skid * Math.abs(edge); A.powder = lerp(A.powder, n.e.type === 'back' ? offp(n.x, n.z) : 0.04, 0.06);
-  A.flail = n.down > 0 && n.down < 1.5; A.spin = n.off && n.turn ? n.turn * 3 : 0; A.steez = n.kind === 'carver' ? 0.75 : n.kind === 'cruiser' ? 0.45 : rest ? 0.6 : 0.1; A.rest = rest || n.down > 1.2 ? 1 : 0; A.plow = lerp(A.plow, n.K.plow && !n.teach && !rest && !n.off ? 1 : 0, 0.1); A.grab = n.off && n.grab || (A.gw > 0.01 ? A.grab : null); A.gw = n.off && n.grab ? sstep(0.16, 0.5, n.air) * (1 - sstep(n.T - 0.6, n.T - 0.22, n.air)) : 0; A.tweak = 0.4 * A.gw; A.stop = n.mode === 'pull' && n.v < 5 ? n.side * -0.5 : 0; A.fall = Math.sin(n.psi); A.slope = Math.atan2(-_bz.y, Math.hypot(_bz.x, _bz.z));
-  const s0 = skier, p0 = POSE; skier = q.sk; POSE = q.pose; try { poseSkier(A, clock); } finally { skier = s0; POSE = p0; }
+  A.speed = n.v; A.edge = edge; A.carve = edge; A.lean = n.lean; A.air = n.off ? 1 : 0; A.airT = n.off ? n.air : 0; A.left = n.off ? Math.max(0, n.T - n.air) : 0; A.popped = !!(n.off && n.T > 0.6); A.crouch = n.off ? 0.3 : rest ? 0 : clamp(n.K.low + 0.46 * Math.abs(edge) * Math.min(1, n.v / 11) - 0.16 * Math.abs(A.plant) + 0.55 * n.land + (f ? 0.35 : 0), 0, 1); A.land = n.land; A.load = 0; A.speedTuck = f && !n.off ? 0.55 : 0; A.skid = n.K.skid * Math.abs(edge); A.powder = lerp(A.powder, n.e.type === 'back' ? offp(n.x, n.z) : 0.04, 0.06);
+  A.flail = n.down > 0 && n.down < 0.95 ? 0.6 : 0; A.sat = n.down ? sstep(0.6, 1.45, n.down) * (1 - sstep(4.3, 5.7, n.down)) : 0;
+  { const on = !n.off && !rest && !n.down && !n.K.plow && !f && n.amp > 0.7, d = Math.cos(n.ph) > 0 ? wrapPi(n.ph) : wrapPi(n.ph - Math.PI), k = on ? (1 - sstep(0.12, 0.62, Math.abs(d + 0.12))) * (Math.cos(n.ph) > 0 ? -1 : 1) : 0; A.plant += (k - A.plant) * (1 - Math.exp(-dt * 16)); } A.spin = n.off && n.turn ? n.turn * 3 : 0; A.steez = rest ? 0.6 : { carver: 0.7, cruiser: 0.55, easy: 0.35 }[n.kind] ?? 0.1; A.rest = lerp(A.rest, rest || n.down > 0.9 ? 1 : 0, 1 - Math.exp(-dt * 3)); A.plow = lerp(A.plow, n.K.plow && !n.teach && !rest && !n.off ? 1 : 0, 0.1); A.grab = n.off && n.grab || (A.gw > 0.01 ? A.grab : null); A.gw = n.off && n.grab ? sstep(0.16, 0.5, n.air) * (1 - sstep(n.T - 0.6, n.T - 0.22, n.air)) : 0; A.tweak = 0.4 * A.gw; A.stop = n.mode === 'pull' && n.v < 5 ? n.side * -0.5 : 0; A.fall = Math.sin(n.psi); A.slope = Math.atan2(-_bz.y, Math.hypot(_bz.x, _bz.z));
+  const s0 = skier, p0 = POSE; skier = q.sk; POSE = q.pose; try { poseSkier(A, clock + q.off); } finally { skier = s0; POSE = p0; }   // (everybody on his own time, or they'd all look round together)
   if (far < 60 && !n.off && !n.down && !paused) { const p = (n.K.skid * 2 + 0.25) * Math.abs(edge) * Math.min(1, n.v / 9); n.sp = (n.sp || 0) + dt * 34 * p * (Math.abs(edge) > 0.35 ? 1 : 0); while (n.sp > 1) { n.sp -= 1; const o = -Math.sign(edge), cl = Math.random() < 0.4, c = Math.cos(n.psi), s = Math.sin(n.psi), out = o * (0.6 + 2 * Math.random()); emit(n.x + c * o * 0.2 - s * 0.4, n.y + 0.1, n.z - s * o * 0.2 - c * 0.4, s * n.v * 0.2 + c * out, 0.6 + Math.random() * 1.1, c * n.v * 0.2 - s * out, 0.45 + 0.4 * Math.random(), cl ? 0.3 : 0.1, cl ? 0.16 : 0.5, cl ? 1 : 0); } }
 }
 function crowdStep(dt) {
@@ -7813,7 +7824,7 @@ function crowdStep(dt) {
   C.grace = Math.max(0, C.grace - dt); C.landT = R.state === 'air' ? 0 : C.landT + dt; if ((C.t -= dt) <= 0) { C.t = C.fresh ? 0.04 : 0.3; crowdFill(); }
   const N = dt > 0.022 ? 2 : 1, h = dt / N, X0 = C.list.map(n => [n.x, n.z]), L = [...C.list];
   for (let k = 0; k < N; k++) for (const n of L) {
-    if (n.down) { n.down += h; n.v = Math.max(0, n.v - (n.down < 0.3 ? 2 : 6) * h); n.x += Math.sin(n.fa) * n.v * h; n.z += Math.cos(n.fa) * n.v * h; n.yr = 0; if (n.down > 5.2) { n.down = 0; crowdLoose(n); n.v = 0; } }
+    if (n.down) { n.down += h; n.v = Math.max(0, n.v - (n.down < 0.3 ? 2 : 6) * h); { const g = Math.atan2(n.nrm.x, n.nrm.z), t = g + n.side * 1.45; n.psi += wrapPi(t - n.psi) * (1 - Math.exp(-h * 2.6)); } n.x += Math.sin(n.fa) * n.v * h; n.z += Math.cos(n.fa) * n.v * h; n.yr = 0; if (n.down > 6) { n.down = 0; crowdLoose(n); n.v = 0; } }
     else if (n.lead) crowdFollow(n, h);
     else if (n.mode === 'rest') { n.v = 0; n.yr = 0; if (n.rest0) { const g = Math.atan2(n.nrm.x, n.nrm.z) + (n.rs || 1) * 1.42, e = wrapPi(g - n.psi); n.psi += e * (1 - Math.exp(-h * 4)); if (Math.abs(e) < 0.03) n.rest0 = 0; } if ((n.wait -= h) < 0 && !C.list.some(m => m !== n && m.mode === 'ride' && m.z < n.z + 3 && m.z > n.z - 26 && Math.abs(m.x - n.x) < 6) && !(R.p.z < n.z + 3 && R.p.z > n.z - 45 && Math.abs(R.p.x - n.x) < 9 && R.speed > 4)) { n.mode = 'ride'; n.b = n.goal = n.x - cwX(n, n.z); n.amp = 0; n.ph = n.b > 0 ? Math.PI : 0; n.lane = clamp(n.lane, -0.5, 0.5); n.laneT = 20; } }
     else crowdRide(n, h);
