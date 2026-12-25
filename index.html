@@ -74,6 +74,9 @@
   .sl input{-webkit-appearance:none;appearance:none;display:block;width:100%;height:24px;margin:6px 0 0;background:none;cursor:pointer;touch-action:pan-y;} .sl input:focus{outline:none;} .sl input:focus-visible{outline:2px solid var(--ice);outline-offset:2px;border-radius:8px;}
   .sl input::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(90deg,#fff var(--v),rgba(255,255,255,.34) var(--v) var(--o),rgba(255,255,255,.1) var(--o));} .sl input::-moz-range-track{height:8px;border-radius:4px;background:linear-gradient(90deg,#fff var(--v),rgba(255,255,255,.34) var(--v) var(--o),rgba(255,255,255,.1) var(--o));}
   .sl input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-7px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,8,24,.5);} .sl input::-moz-range-thumb{width:22px;height:22px;border:0;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,8,24,.5);}
+  .sl.vol{display:grid;grid-template-columns:5.2em 1fr 3.4em;align-items:center;column-gap:10px;padding:8px 14px;} .sl.vol span{display:contents;} .sl.vol small{order:3;text-align:right;} .sl.vol input{order:2;margin:0;}
+  .pill{position:relative;display:grid;grid-template-columns:1fr 1fr;margin:-3px -4px -3px 0;padding:3px;border-radius:99px;background:rgba(255,255,255,.13);} .pill::before{content:'';position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:99px;background:#fff;transition:transform .18s ease-out;} .pill.r::before{transform:translateX(100%);}
+  .pill span{position:relative;padding:6px 12px;text-align:center;white-space:nowrap;font:700 12.5px system-ui;letter-spacing:.2px;text-transform:none;color:rgba(255,255,255,.78);transition:color .18s;} .pill span.on{color:#12233a;} @media (prefers-reduced-motion:reduce){ .pill::before,.pill span{transition:none;} }
   #pHow{max-width:800px;} .hh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;} .hh h2{margin:0;} .hh button{all:unset;box-sizing:border-box;cursor:pointer;padding:9px 16px;border-radius:12px;background:rgba(255,255,255,.12);font:800 14px system-ui;} .hh button:hover,.hh button:focus-visible{background:rgba(255,255,255,.2);} .hh small:empty{display:none;} .hh small{margin-left:6px;font:700 12px system-ui;color:var(--ice);}
   .how{columns:2;column-gap:44px;} .how section{break-inside:avoid;padding:10px 0 2px;} .how h3{margin:0 0 6px;padding-bottom:7px;border-bottom:1px solid rgba(255,255,255,.14);font:800 16px system-ui;color:#fff;} .how div{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:30px;font:600 15px/1.3 system-ui;color:#d5e5f4;} .how p{margin:0;flex:none;display:flex;gap:5px;align-items:center;} .how kbd{min-width:28px;box-sizing:border-box;padding:3px 8px;border-radius:7px;font:700 13px system-ui;}
   body.touch #pMain [data-act=restart] small{display:none;} @media (max-width:720px),(max-height:560px){ body:has(#pause:not(.hidden)) #cash{visibility:hidden;} } @media (max-width:720px){ .how{columns:1;} .card{padding:20px 18px;} } @media (max-height:560px){ .screen.dim{padding:12px;} #pause .mi{padding-top:7px;padding-bottom:7px;} .how div{min-height:28px;font-size:14px;} }
@@ -208,14 +211,14 @@
     <h2>PAUSED</h2>
     <div id="goal"></div>
     <button class="mi on" data-act="resume">Resume</button>
-    <button class="mi" data-act="restart">Back to the top <small>R</small></button>
+    <button class="mi" data-act="view">View <span class="pill"><span data-d="-1">1st person</span><span data-d="1">3rd person</span></span></button>
     <button class="mi" data-act="how">Controls</button>
     <div class="tune"><label class="mi sl" data-sl="spin"><span>Spin level <small></small></span><input type="range" min="0" max="5" step="1" aria-label="Spin level"></label><label class="mi sl" data-sl="flip"><span>Flip level <small></small></span><input type="range" min="1" max="5" step="1" aria-label="Flip level"></label></div>
-    <button class="mi" data-act="view">View <small id="viewVal">3rd person</small></button>
     <label class="mi sl" data-sl="fov"><span>Field of view <small></small></span><input type="range" min="30" max="110" step="1" aria-label="Field of view"></label>
     <button class="mi" data-act="gfx">Graphics <small id="gfxVal">Auto</small></button>
-    <button class="mi" data-act="sound">Sound <small id="sndVal">On</small></button>
-    <button class="mi" data-act="music">Music <small id="musVal">On</small></button>
+    <label class="mi sl vol" data-sl="sound"><span>Sound <small></small></span><input type="range" min="0" max="100" step="1" aria-label="Sound volume"></label>
+    <label class="mi sl vol" data-sl="music"><span>Music <small></small></span><input type="range" min="0" max="100" step="1" aria-label="Music volume"></label>
+    <button class="mi" data-act="restart">Back to the top <small>R</small></button>
     <button class="mi" data-act="menu">Main menu</button>
   </div>
   <div class="card hidden" id="pHow">
@@ -6292,7 +6295,7 @@ const SOUNDS = {   // out on the hill it's snow, steel, a slight breeze and noth
 SND.todo = Object.keys(SOUNDS);
 function sBake(ms) { const t0 = performance.now(); while (SND.todo.length && performance.now() - t0 < ms) { const k = SND.todo.shift(); SND.hash = hashStr(k) | 1; SND.raw[k] = SOUNDS[k](); } return !SND.todo.length; }
 setTimeout(function go() { if (!sBake(4)) setTimeout(go, 60); }, 1200);   // a sound at a time while the title screen's up
-const sfx = { ctx: null, on: true, music: true, L: {}, buf: {}, other: 0, room: 0 };
+const sfx = { ctx: null, on: true, vol: { sound: 100, music: 100 }, hear: 0, said: 0, L: {}, buf: {}, other: 0, room: 0 };
 const LOOPS = { glide: 1, carve: 1, scrape: 1, powder: 1, wind: 1, steel: 1, plastic: 1, mate: 1, hush: 0, fire: 0, tune: 0, calm: 0 };
 function sBuf(k) { if (!sfx.buf[k]) { if (!SND.raw[k]) { SND.hash = hashStr(k) | 1; SND.raw[k] = SOUNDS[k](); SND.todo = SND.todo.filter(q => q !== k); } const R = SND.raw[k], b = sfx.ctx.createBuffer(R.length, R[0].length, SND.SR); R.forEach((x, i) => b.copyToChannel(x, i)); sfx.buf[k] = b; } return sfx.buf[k]; }
 function sLoop(k) {   // a loop with a tone control, a level and a place; two copies out of step, so you never hear it come round
@@ -6312,15 +6315,18 @@ sfx.woods = verb(ir(0.45, d => { let y = 0; for (let i = 0; i < d.length; i++) {
     for (const k in LOOPS) if (LOOPS[k]) sLoop(k);
   } catch (e) { console.warn('sound', e); sfx.ctx = null; }
 }
+const sVol = k => (sfx.vol[k === 'tune' || k === 'calm' ? 'music' : 'sound'] / 100) ** 1.6, trying = () => performance.now() < sfx.hear;   // (to the ear, half way along is about half as loud) · trying: a bit of music while you set how loud it is
 const sSet = (p, v, k = 0.05) => p.setTargetAtTime(v, sfx.ctx.currentTime, k);
-sfx.loop = (k, v, rate = 1, tone = 18000, pan = 0, k2 = 0.05) => { const L = sfx.L[k] || (v > 0.001 ? sLoop(k) : null); if (!L) return; sSet(L.g.gain, v * (sfx.on && !paused ? 1 : 0), k2); if (v > 0.001) { for (const [s, r] of L.S) sSet(s.playbackRate, r * rate, 0.08); sSet(L.lp.frequency, Math.min(20000, tone), 0.06); if (L.pan.pan) sSet(L.pan.pan, clamp(pan, -1, 1), 0.08); } };
+sfx.loop = (k, v, rate = 1, tone = 18000, pan = 0, k2 = 0.05) => { const L = sfx.L[k] || (v > 0.001 ? sLoop(k) : null); if (!L) return; sSet(L.g.gain, v * sVol(k) * (sfx.on && (!paused || (k === 'tune' || k === 'calm') && trying()) ? 1 : 0), k2); if (v > 0.001) { for (const [s, r] of L.S) sSet(s.playbackRate, r * rate, 0.08); sSet(L.lp.frequency, Math.min(20000, tone), 0.06); if (L.pan.pan) sSet(L.pan.pan, clamp(pan, -1, 1), 0.08); } };
 sfx.play = (k, v = 1, rate = 1, pan = 0, after = 0, tone = 0) => {   // one sound, once
+  v *= sVol(k);
   if (!sfx.ctx || !sfx.on || v < 0.004) return; const c = sfx.ctx, t = c.currentTime + after, s = c.createBufferSource(), g = c.createGain(); s.buffer = sBuf(k); s.playbackRate.value = rate; g.gain.value = v; let o = s; if (tone) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = tone; s.connect(f); o = f; } o.connect(g); let e = g; if (pan && c.createStereoPanner) { e = c.createStereoPanner(); e.pan.value = clamp(pan, -1, 1); g.connect(e); } e.connect(/^(spray|poof)/.test(k) ? sfx.crisp : sfx.bus); e.connect(sfx.send); s.start(t);
 };
 const sAny = (k, n) => k + Math.floor(Math.random() * n), sOff = (a = 0.08) => 1 + (Math.random() * 2 - 1) * a;
 sfx.at = (k, x, y, z, v = 1, rate = 1, reach = 5) => { _sv.set(x, y, z).sub(camera.position); const d = _sv.length(); if (d > reach * 9) return; const p = _sv.dot(_sr.set(1, 0, 0).applyQuaternion(camera.quaternion)) / Math.max(1.5, d); sfx.play(k, v / (1 + (d / reach) ** 2), rate, p * 0.8); };   // ...from somewhere
 const _sv = new V3(), _sr = new V3();
-try { if (localStorage.getItem('kickerline3d_music') === '0') { sfx.music = false; $('musVal').textContent = 'Off'; } } catch (e) {}
+const VOLKEY = 'kickerline3d_vol'; try { const v = JSON.parse(localStorage.getItem(VOLKEY) || 'null'); if (v) { for (const k of ['sound', 'music']) if (v[k] >= 0 && v[k] <= 100) sfx.vol[k] = Math.round(v[k]); } else if (localStorage.getItem('kickerline3d_music') === '0') sfx.vol.music = 0; } catch (e) {}   // (it used to be just on or off)
+function volSet(k, v) { v = clamp(Math.round(v), 0, 100); if (v === sfx.vol[k]) return; sfx.vol[k] = v; try { localStorage.setItem(VOLKEY, JSON.stringify(sfx.vol)); } catch (e) {} const t = performance.now(); if (k === 'music') sfx.hear = t + 1800; else if (t - sfx.said > 160) { sfx.said = t; sfx.play('tick', 0.5); } }
 sfx.edge = 0; sfx.was = 0; sfx.stopT = 0;
 sfx.update = () => {
   if (!sfx.ctx) return;
@@ -6339,7 +6345,7 @@ sfx.update = () => {
   if (ride && e > 0.4 && sd !== sfx.was) { if (sfx.was && s > 7) sfx.play(sAny('spray', 3), (0.08 + 0.20 * k) * (1 - 0.6 * pw), 0.92 + 0.16 * Math.random(), -0.3 * sd); sfx.was = sd; } else if (e < 0.15) sfx.was = sfx.was && s > 3 ? sfx.was : 0;
   if (ride && R.stop > 0.5 && sfx.stopT < 0.5 && s > 4) sfx.play(sAny('spray', 3), 0.3 + 0.55 * k, 0.8 + 0.15 * Math.random()); sfx.stopT = R.stop;
   sSet(sfx.woods.gain, (1 - inn) * 0.10, 0.2); sSet(sfx.hall.gain, inn * 0.4, 0.2);
-  const mod = _LH && _LH.modern, mus = sfx.music ? 1 : 0; sfx.loop('hush', inn > 0.02 ? 0.8 * inn : 0, 1, 3000, 0, 0.2); sfx.loop('fire', 1.3 * (sfx.hearth || 0), 1, 3200 + 11000 * Math.min(1, 1.6 * (sfx.hearth || 0)), 0.8 * (sfx.hearthP || 0), 0.15); sfx.loop('tune', inn > 0.02 && !mod ? 0.42 * inn * mus : 0, 1, 700 + 2600 * inn * inn, 0, 0.2); sfx.loop('calm', mod && inn > 0.02 ? mus * 0.50 * inn : 0, 1, 1500 + 1500 * inn, 0, 0.4);
+  const mod = _LH && _LH.modern, hear = paused && trying(); sfx.loop('hush', inn > 0.02 ? 0.8 * inn : 0, 1, 3000, 0, 0.2); sfx.loop('fire', 1.3 * (sfx.hearth || 0), 1, 3200 + 11000 * Math.min(1, 1.6 * (sfx.hearth || 0)), 0.8 * (sfx.hearthP || 0), 0.15); sfx.loop('tune', hear && !mod ? 0.42 : inn > 0.02 && !mod ? 0.42 * inn : 0, 1, hear ? 3300 : 700 + 2600 * inn * inn, 0, 0.2); sfx.loop('calm', mod && inn > 0.02 ? 0.50 * inn : 0, 1, 1500 + 1500 * inn, 0, 0.4);
 };
 sfx.land = (vn, v0 = 1) => {   // a poof, and which one is down to the snow right where you come down
   if (!sfx.ctx) return; if (vn > 2.5) sfx.down = sfx.ctx.currentTime; const v = v0 * (0.10 + 0.90 * Math.pow(clamp(vn / 12, 0, 1), 0.8)), pw = clamp(offp(R.p.x, R.p.z), 0, 1), r = 1.10 - 0.20 * clamp(vn / 12, 0, 1);
@@ -6620,7 +6626,7 @@ function raceHold(dt) {   // in the start gate: true while you have to wait
   R.v.set(0, 0, 0); R.speed = 0; R.prevP.copy(R.p); R.crouch = lerp(R.crouch, RC.cd > 0 ? 0.5 : 0.15, dt * 4); IN.pop = false; return true;
 }
 function raceGo() { RC.cd = 3; RC.beep = 0; }
-function beep(f, d) { if (!sfx.ctx || !sfx.on) return; const c = sfx.ctx, t = c.currentTime; for (const [m, a] of [[0.5, 0.13], [1, 0.03]]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f * m; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(a * 0.7, t + 0.018); g.gain.setValueAtTime(a * 0.7, t + d * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.05); o.connect(g); g.connect(sfx.bus); g.connect(sfx.send); o.start(t); o.stop(t + d + 0.07); } }
+function beep(f, d) { const V = sVol('beep'); if (!sfx.ctx || !sfx.on || V < 0.002) return; const c = sfx.ctx, t = c.currentTime; for (const [m, a] of [[0.5, 0.13], [1, 0.03]]) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = f * m; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(a * 0.7 * V, t + 0.018); g.gain.setValueAtTime(a * 0.7 * V, t + d * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.05); o.connect(g); g.connect(sfx.bus); g.connect(sfx.send); o.start(t); o.stop(t + d + 0.07); } }
 const GATE_COST = 3;   // enough that a clean run always beats blasting past them
 const raceTime = () => RC.t + GATE_COST * RC.miss + (BI ? BIA.pen : 0);
 function raceStep(dt) {
@@ -6779,7 +6785,7 @@ try { FP.on = !FRESH && localStorage.getItem(FPKEY) === '1'; } catch (e) {}
 const _fpT = new THREE.Quaternion(), _fpR = new THREE.Quaternion(), _fpM = new THREE.Matrix4(), _fpA = new V3(), _fpB = new V3(), _fpO = new V3(), _fpX = new V3(1, 0, 0), _fpY = new V3(0, 1, 0), _fpZ = new V3(0, 0, 1);
 const FPFOOT = { foot: 1, sit: 1, sip: 1, down: 1, up: 1, rack: 1 };
 const fpLive = () => FP.on && CAM.mode === 'chase' && !wardOpen() && !BIA.on && (R.state === 'walk' ? !!FPFOOT[WK.mode] : R.state !== 'wipe');
-function fpShow() { $('viewVal').textContent = FP.on ? '1st person' : '3rd person'; }
+function fpShow() { const b = document.querySelector('#pause [data-act=view]'), p = b.querySelector('.pill'); p.classList.toggle('r', !FP.on); [...p.children].forEach((s, i) => s.classList.toggle('on', i === +!FP.on)); b.setAttribute('aria-label', `View: ${FP.on ? '1st' : '3rd'} person`); }
 function fpSet(on) { FP.on = on; if (!FRESH) try { localStorage.setItem(FPKEY, on ? '1' : '0'); } catch (e) {} if (WK.on) WK.cp = clamp(WK.cp, -0.4, 0.5); fpShow(); }
 function fpCamera(dt, snap) {
   const live = fpLive(), st = R.state, walk = st === 'walk', air = st === 'air', head = skier.U.uHead;
@@ -7105,10 +7111,11 @@ let ui = 'title', paused = false, toastT = 0;
 const pRows = () => [...document.querySelectorAll('#pMain .mi:not(.lock)')], howOn = () => !$('pHow').classList.contains('hidden');
 function pauseAt(i) { const it = pRows(); PAD.sel = (i + it.length) % it.length; for (const b of document.querySelectorAll('#pMain .mi')) b.classList.toggle('on', b === it[PAD.sel]); it[PAD.sel].scrollIntoView({ block: 'nearest' }); }
 function pauseHow(on) { $('pMain').classList.toggle('hidden', on); $('pHow').classList.toggle('hidden', !on); $('pause').scrollTop = 0; }
-const slNow = k => k === 'fov' ? FOV.v : lvNow(k), slBy = k => k === 'fov' ? 5 : 1;   // keys and controller go in steps of 5, the mouse goes anywhere
+const slNow = k => k === 'fov' ? FOV.v : sfx.vol[k] ?? lvNow(k), slBy = k => k === 'fov' ? 5 : k in sfx.vol ? 10 : 1;   // keys and controller go in steps of 5, the mouse goes anywhere
 function fovShow() { const el = document.querySelector('[data-sl=fov]'), q = el.querySelector('input'), s = FOV.v === 70 ? 'Normal' : FOV.v === 110 ? 'Quake Pro' : `${FOV.v}`; el.querySelector('small').textContent = s; q.value = FOV.v; q.style.setProperty('--v', `${((FOV.v - 30) / 0.8).toFixed(1)}%`); q.style.setProperty('--o', '100%'); q.setAttribute('aria-valuetext', s); }
-function tuneShow() { fovShow(); for (const el of document.querySelectorAll('#pause .tune .sl')) { const k = el.dataset.sl, own = UP[k], v = lvNow(k), q = el.querySelector('input'), lo = +q.min, pc = n => `${(100 * (n - lo) / (5 - lo)).toFixed(1)}%`; el.classList.toggle('lock', !own); el.querySelector('small').textContent = own ? v ? `${v} of ${own}` : `Off, ${own} owned` : 'Unlock it with food at a lodge'; q.value = v; q.style.setProperty('--v', pc(v)); q.style.setProperty('--o', pc(own)); q.setAttribute('aria-valuetext', `Level ${v}, you own ${own}`); } }
-function tune(k, v) { if (k === 'fov') { fovSet(v); return fovShow(); } if (!UP[k]) return; v = clamp(Math.round(v), k === 'flip' ? 1 : 0, UP[k]); if (v !== lvNow(k)) { USE[k] = v >= UP[k] ? 9 : v; sfx.play('tick', 0.25); tokSave(); } tuneShow(); }
+function volShow() { for (const k in sfx.vol) { const el = document.querySelector(`[data-sl=${k}]`), q = el.querySelector('input'), v = sfx.vol[k], s = v ? `${v}%` : 'Off'; el.querySelector('small').textContent = s; q.value = v; q.style.setProperty('--v', `${v}%`); q.style.setProperty('--o', '100%'); q.setAttribute('aria-valuetext', s); } }
+function tuneShow() { fovShow(); volShow(); for (const el of document.querySelectorAll('#pause .tune .sl')) { const k = el.dataset.sl, own = UP[k], v = lvNow(k), q = el.querySelector('input'), lo = +q.min, pc = n => `${(100 * (n - lo) / (5 - lo)).toFixed(1)}%`; el.classList.toggle('lock', !own); el.querySelector('small').textContent = own ? v ? `${v} of ${own}` : `Off, ${own} owned` : 'Unlock it with food at a lodge'; q.value = v; q.style.setProperty('--v', pc(v)); q.style.setProperty('--o', pc(own)); q.setAttribute('aria-valuetext', `Level ${v}, you own ${own}`); } }
+function tune(k, v) { if (k in sfx.vol) { volSet(k, v); return volShow(); } if (k === 'fov') { fovSet(v); return fovShow(); } if (!UP[k]) return; v = clamp(Math.round(v), k === 'flip' ? 1 : 0, UP[k]); if (v !== lvNow(k)) { USE[k] = v >= UP[k] ? 9 : v; sfx.play('tick', 0.25); tokSave(); } tuneShow(); }
 for (const el of document.querySelectorAll('#pause .sl')) { const q = el.querySelector('input'); q.oninput = () => tune(el.dataset.sl, +q.value); q.onpointerdown = () => pauseAt(pRows().indexOf(el)); q.onchange = () => q.blur(); }
 function slide(k, d) { const n = slBy(k), v = slNow(k); tune(k, (d > 0 ? Math.floor(v / n) : Math.ceil(v / n)) * n + d * n); }
 function pauseKey(k, e) {   // arrows and Enter work here too
@@ -7208,16 +7215,14 @@ function applyGfx() {
   if (px) { QUAL.px = px; renderer.setPixelRatio(px); }
   const vz = { Low: 7, Medium: 10, High: 14 }[QUAL.mode]; if (vz) { QUAL.viewZ = vz; QUAL.viewX = vz > 10 ? 8 : 5; QUAL.fx = { Low: 0, Medium: 1, High: 2 }[QUAL.mode]; }
 }
-for (const b of document.querySelectorAll('.mi,#pHow button')) b.onclick = () => act(b.dataset.act); fpShow();
-const SIDEWAYS = { view: 1, gfx: 1, sound: 1, music: 1 };   // rows that left and right change as well
-function act(a, d = 1) {
+for (const b of document.querySelectorAll('.mi,#pHow button')) b.onclick = e => act(b.dataset.act, +e.target.dataset?.d || 0); fpShow();
+const SIDEWAYS = { view: 1, gfx: 1 };   // rows that left and right change as well
+function act(a, d = 0) {
   if ((a === 'restart' || a === 'menu') && !sure()) { pauseWarn(a); return; } pauseWarn('');
   if (a === 'resume') setUI('play');
-  else if (a === 'view') fpSet(!FP.on);
+  else if (a === 'view') fpSet(d ? d < 0 : !FP.on);
   else if (a === 'restart') toTop();
-  else if (a === 'gfx') { const i = (gfxModes.indexOf(QUAL.mode === 'auto' ? 'Auto' : QUAL.mode) + d + 4) % 4; QUAL.mode = i ? gfxModes[i] : 'auto'; applyGfx(); }
-  else if (a === 'music') { sfx.music = !sfx.music; $('musVal').textContent = sfx.music ? 'On' : 'Off'; try { localStorage.setItem('kickerline3d_music', sfx.music ? '1' : '0'); } catch (e) {} }
-  else if (a === 'sound') { sfx.on = !sfx.on; $('sndVal').textContent = sfx.on ? 'On' : 'Off'; }
+  else if (a === 'gfx') { const i = (gfxModes.indexOf(QUAL.mode === 'auto' ? 'Auto' : QUAL.mode) + (d || 1) + 4) % 4; QUAL.mode = i ? gfxModes[i] : 'auto'; applyGfx(); }
   else if (a === 'menu') titleDemo(); else if (a === 'how') pauseHow(true); else if (a === 'back') pauseHow(false);
 }
 /* ============================================================== game controller (Xbox layout; any pad the browser calls "standard") */
