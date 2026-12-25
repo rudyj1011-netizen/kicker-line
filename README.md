@@ -20,6 +20,8 @@ Choose a 2D line from the level select, or open `classic.html?map=line|copper|bi
 
 **First or third person.** Pause and change View: A, Enter or a click switches it, and so do left and right on the stick, D-pad or arrow keys. First person puts you behind the goggles everywhere: carving, spins and flips, rails, walking round the lodges. Crashes and the shops show you from outside, then you're back in your own view. The game remembers your choice.
 
+**Field of view.** The slider under View in the pause menu goes from 30 to 110 for both views. 70 is Normal, 110 is Quake Pro. The game remembers it.
+
 **The Summit House.** Every Kicker Line run starts here, on foot. The first time, you turn up in your own clothes: get kitted out at the gear shop, hear the clerk out, then pick your skis up from the rack outside. After that you start dressed and next to the bar, and **F** (▲ on a controller, SKIS on a phone) takes you straight to the start gate. Add `?new=1` to the address to play the first-time start again; nothing is loaded or saved while it's there.
 
 **Other skiers.** On the Kicker Line map there are other people on the hill: beginners in a wedge, cruisers, fast carvers, pairs of friends, people catching their breath at the side, a ski school following its instructor. How many depends on the trail: busy on green runs and near lodges, fewer on blues and in the parks, hardly anyone on a single black, nobody on a double black, in a slalom or in the pipe. They ski round jumps, rails and each other, and move over when you come up on them. They are solid: a slow brush only nudges you both, but hit one at speed and you both go down.

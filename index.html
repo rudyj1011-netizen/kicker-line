@@ -68,6 +68,7 @@
   .mi.on,.mi:hover{color:#fff;background:rgba(255,255,255,.11);}
   body:has(#pause:not(.hidden)) #toast,body:has(#pHow:not(.hidden)):has(#pause:not(.hidden)) #cash{visibility:hidden;}
   #goal{margin:0 0 14px;text-align:center;font:600 14.5px/1.4 system-ui;color:#cfe3f5;text-wrap:balance;}
+  #pause{transition:background .2s;} #pause:has([data-sl=fov].on){background:rgba(8,16,30,.08);-webkit-backdrop-filter:none;backdrop-filter:none;}   /* so you can see what the slider does */
   .tune{margin:8px 0;padding:6px 0;border-top:1px solid rgba(255,255,255,.12);border-bottom:1px solid rgba(255,255,255,.12);}
   .sl{display:block;padding:9px 14px 10px;} .sl span{display:flex;justify-content:space-between;align-items:center;} .sl.lock{cursor:default;color:rgba(255,255,255,.45);background:none;} .sl.lock input{display:none;} .sl.lock small{color:rgba(255,255,255,.6);}
   .sl input{-webkit-appearance:none;appearance:none;display:block;width:100%;height:24px;margin:6px 0 0;background:none;cursor:pointer;touch-action:pan-y;} .sl input:focus{outline:none;} .sl input:focus-visible{outline:2px solid var(--ice);outline-offset:2px;border-radius:8px;}
@@ -211,6 +212,7 @@
     <button class="mi" data-act="how">Controls</button>
     <div class="tune"><label class="mi sl" data-sl="spin"><span>Spin level <small></small></span><input type="range" min="0" max="5" step="1" aria-label="Spin level"></label><label class="mi sl" data-sl="flip"><span>Flip level <small></small></span><input type="range" min="1" max="5" step="1" aria-label="Flip level"></label></div>
     <button class="mi" data-act="view">View <small id="viewVal">3rd person</small></button>
+    <label class="mi sl" data-sl="fov"><span>Field of view <small></small></span><input type="range" min="30" max="110" step="1" aria-label="Field of view"></label>
     <button class="mi" data-act="gfx">Graphics <small id="gfxVal">Auto</small></button>
     <button class="mi" data-act="sound">Sound <small id="sndVal">On</small></button>
     <button class="mi" data-act="music">Music <small id="musVal">On</small></button>
@@ -6174,7 +6176,7 @@ function chaseCamera(dt) {
   camera.lookAt(look);
   CAM.roll = lerp(CAM.roll || 0, R.state === 'ride' && CAM.mode !== 'orbit' ? R.lean * 0.055 * (1 - 0.7 * R.stop) : 0, 1 - Math.exp(-dt * 3.5)); camera.rotateZ(CAM.roll);   // a hint of bank in the turns
   CAM.fov = lerp(CAM.fov, 60 + clamp(spd * 0.32, 0, 24), Math.min(1, dt * 2));
-  if (Math.abs(camera.fov - CAM.fov) > 0.05) { camera.fov = CAM.fov; camera.updateProjectionMatrix(); }
+  if (camera.fov !== CAM.fov) { camera.fov = CAM.fov; camera.updateProjectionMatrix(); }
 }
 
 /* ============================================================== sound. No recordings: everything is worked out from how it's made.
@@ -6802,9 +6804,19 @@ function fpCamera(dt, snap) {
   const h = Math.hypot(_fpB.x, _fpB.z); if (k > 0.5 && h > 0.25) CAM.view.set(_fpB.x / h, 0, _fpB.z / h); if (!walk) LOOK.back = Math.max(LOOK.back, 1);   // a spin shows you the hill behind: keep it built
   POSE.fp = k; head.value = camera.position.distanceToSquared(FP.eye) < 0.36 ? B.head.userData.slot : -1;
 }
+/* field of view: one slider, 30 to 110, for both views. 70 is the picture as it was designed; everything else widens or narrows that one, so going fast
+   still opens it up. The rifle sight, the fitting room and the menus over the counter are framed shots and keep their own. */
+const FOVKEY = 'kickerline3d_fov', FOV = { v: 70, w: 1, side: 0.45 };
+try { const v = !FRESH && +localStorage.getItem(FOVKEY); if (v >= 30 && v <= 110) FOV.v = Math.round(v); } catch (e) {}
+function fovSet(v) { v = clamp(Math.round(v), 30, 110); if (v === FOV.v) return; FOV.v = v; if (!FRESH) try { localStorage.setItem(FOVKEY, v); } catch (e) {} }
+function fovCamera(dt, snap) {
+  const own = wardOpen() || BIA.on || CAM.mode === 'orbit' || WK.on && WK.mode === 'shop'; FOV.w = snap || wardOpen() || BIA.on ? +!own : clamp(FOV.w + (own ? -dt : dt) / 0.5, 0, 1);
+  if (FOV.v !== 70 && FOV.w > 0) { const m = lerp(1, Math.tan(FOV.v * D2R / 2) / Math.tan(35 * D2R), sstep(0, 1, FOV.w)); camera.fov = Math.min(124, 2 * Math.atan(m * Math.tan(camera.fov * D2R / 2)) / D2R); camera.updateProjectionMatrix(); }
+}
 function updateCamera(dt) {
-  const snap = CAM.snap; if (BIA.on && !wardOpen()) biaCamera(dt); else chaseCamera(dt); fpCamera(dt, snap);
+  const snap = CAM.snap; if (BIA.on && !wardOpen()) biaCamera(dt); else chaseCamera(dt); fpCamera(dt, snap); fovCamera(dt, snap);
   if (CMX.w > 0) { CMX.w = Math.max(0, CMX.w - dt / CMX.s); const k = sstep(0, 1, CMX.w); camera.position.lerp(CMX.p, k); camera.quaternion.slerp(CMX.q, k); camera.fov = Math.exp(lerp(Math.log(camera.fov), Math.log(CMX.f), k)); camera.updateProjectionMatrix(); }
+  FOV.side = Math.cos(Math.atan(Math.tan(camera.fov * D2R / 2) * camera.aspect));   // how far off to the side the picture reaches
   if (BI && BIA.on) skier.root.visible = camera.position.distanceTo(_be.copy(renderPos).setY(renderPos.y + 1.5)) > 0.95;
 }
 /* the rifle: on his back, or at his shoulder (friends' too) */
@@ -7085,12 +7097,15 @@ let ui = 'title', paused = false, toastT = 0;
 const pRows = () => [...document.querySelectorAll('#pMain .mi:not(.lock)')], howOn = () => !$('pHow').classList.contains('hidden');
 function pauseAt(i) { const it = pRows(); PAD.sel = (i + it.length) % it.length; for (const b of document.querySelectorAll('#pMain .mi')) b.classList.toggle('on', b === it[PAD.sel]); it[PAD.sel].scrollIntoView({ block: 'nearest' }); }
 function pauseHow(on) { $('pMain').classList.toggle('hidden', on); $('pHow').classList.toggle('hidden', !on); $('pause').scrollTop = 0; }
-function tuneShow() { for (const el of document.querySelectorAll('#pause .sl')) { const k = el.dataset.sl, own = UP[k], v = lvNow(k), q = el.querySelector('input'), lo = +q.min, pc = n => `${(100 * (n - lo) / (5 - lo)).toFixed(1)}%`; el.classList.toggle('lock', !own); el.querySelector('small').textContent = own ? v ? `${v} of ${own}` : `Off, ${own} owned` : 'Unlock it with food at a lodge'; q.value = v; q.style.setProperty('--v', pc(v)); q.style.setProperty('--o', pc(own)); q.setAttribute('aria-valuetext', `Level ${v}, you own ${own}`); } }
-function tune(k, v) { if (!UP[k]) return; v = clamp(Math.round(v), k === 'flip' ? 1 : 0, UP[k]); if (v !== lvNow(k)) { USE[k] = v >= UP[k] ? 9 : v; sfx.play('tick', 0.25); tokSave(); } tuneShow(); }
+const slNow = k => k === 'fov' ? FOV.v : lvNow(k), slBy = k => k === 'fov' ? 5 : 1;   // keys and controller go in steps of 5, the mouse goes anywhere
+function fovShow() { const el = document.querySelector('[data-sl=fov]'), q = el.querySelector('input'), s = FOV.v === 70 ? 'Normal' : FOV.v === 110 ? 'Quake Pro' : `${FOV.v}`; el.querySelector('small').textContent = s; q.value = FOV.v; q.style.setProperty('--v', `${((FOV.v - 30) / 0.8).toFixed(1)}%`); q.style.setProperty('--o', '100%'); q.setAttribute('aria-valuetext', s); }
+function tuneShow() { fovShow(); for (const el of document.querySelectorAll('#pause .tune .sl')) { const k = el.dataset.sl, own = UP[k], v = lvNow(k), q = el.querySelector('input'), lo = +q.min, pc = n => `${(100 * (n - lo) / (5 - lo)).toFixed(1)}%`; el.classList.toggle('lock', !own); el.querySelector('small').textContent = own ? v ? `${v} of ${own}` : `Off, ${own} owned` : 'Unlock it with food at a lodge'; q.value = v; q.style.setProperty('--v', pc(v)); q.style.setProperty('--o', pc(own)); q.setAttribute('aria-valuetext', `Level ${v}, you own ${own}`); } }
+function tune(k, v) { if (k === 'fov') { fovSet(v); return fovShow(); } if (!UP[k]) return; v = clamp(Math.round(v), k === 'flip' ? 1 : 0, UP[k]); if (v !== lvNow(k)) { USE[k] = v >= UP[k] ? 9 : v; sfx.play('tick', 0.25); tokSave(); } tuneShow(); }
 for (const el of document.querySelectorAll('#pause .sl')) { const q = el.querySelector('input'); q.oninput = () => tune(el.dataset.sl, +q.value); q.onpointerdown = () => pauseAt(pRows().indexOf(el)); q.onchange = () => q.blur(); }
+function slide(k, d) { const n = slBy(k), v = slNow(k); tune(k, (d > 0 ? Math.floor(v / n) : Math.ceil(v / n)) * n + d * n); }
 function pauseKey(k, e) {   // arrows and Enter work here too
   if (howOn()) { if (k === 'escape' || k === 'p' || k === 'backspace' || k === 'enter') { e.preventDefault(); pauseHow(false); } return; }
-  const it = pRows(), b = it[PAD.sel] || it[0]; if (k === 'escape' || k === 'p') { e.preventDefault(); setUI('play'); } else if (k === 'arrowup' || k === 'arrowdown') { e.preventDefault(); pauseAt(PAD.sel + (k === 'arrowup' ? -1 : 1)); } else if (k === 'arrowleft' || k === 'arrowright') { e.preventDefault(); if (b.dataset.sl) tune(b.dataset.sl, lvNow(b.dataset.sl) + (k === 'arrowleft' ? -1 : 1)); else if (SIDEWAYS[b.dataset.act] && !e.repeat) act(b.dataset.act, k === 'arrowleft' ? -1 : 1); } else if (k === 'enter' && !e.repeat) { e.preventDefault(); if (b.dataset.act) act(b.dataset.act); }
+  const it = pRows(), b = it[PAD.sel] || it[0]; if (k === 'escape' || k === 'p') { e.preventDefault(); setUI('play'); } else if (k === 'arrowup' || k === 'arrowdown') { e.preventDefault(); pauseAt(PAD.sel + (k === 'arrowup' ? -1 : 1)); } else if (k === 'arrowleft' || k === 'arrowright') { e.preventDefault(); if (b.dataset.sl) slide(b.dataset.sl, k === 'arrowleft' ? -1 : 1); else if (SIDEWAYS[b.dataset.act] && !e.repeat) act(b.dataset.act, k === 'arrowleft' ? -1 : 1); } else if (k === 'enter' && !e.repeat) { e.preventDefault(); if (b.dataset.act) act(b.dataset.act); }
 }
 function toast(a, b) { $('toast').querySelector('.t1').textContent = a || ''; $('toast').querySelector('.t2').textContent = b || ''; $('toast').style.opacity = 1; toastT = 2.2; }
 function setUI(s) {
@@ -7344,7 +7359,7 @@ function pollPad(dt) {
     else if (ui === 'pause') {
       if (howOn()) { if (hit(1) || hit(0) || hit(9)) pauseHow(false); else { const v = (g.axes[1] || 0) + (dn(13) ? 1 : 0) - (dn(12) ? 1 : 0); if (Math.abs(v) > 0.3) $('pause').scrollTop += v * 900 * dt; } PAD.was = now; return; }
       const it = pRows(), y = g.axes[1] || 0, x = g.axes[0] || 0, up = dn(12) || y < -0.6 ? -1 : dn(13) || y > 0.6 ? 1 : 0, sd = up ? 0 : dn(14) || x < -0.6 ? -2 : dn(15) || x > 0.6 ? 2 : 0, d = up || sd;
-      if (d && (d !== PAD.navD || (PAD.navT -= dt) <= 0)) { PAD.navT = d !== PAD.navD ? 0.42 : 0.15; const k = it[PAD.sel]?.dataset.sl; if (up) PAD.sel = (PAD.sel + up + it.length) % it.length; else if (k) tune(k, lvNow(k) + sd / 2); else if (d !== PAD.navD && SIDEWAYS[it[PAD.sel]?.dataset.act]) act(it[PAD.sel].dataset.act, sd / 2); if (up && PAD.on) pauseAt(PAD.sel); }
+      if (d && (d !== PAD.navD || (PAD.navT -= dt) <= 0)) { PAD.navT = d !== PAD.navD ? 0.42 : 0.15; const k = it[PAD.sel]?.dataset.sl; if (up) PAD.sel = (PAD.sel + up + it.length) % it.length; else if (k) slide(k, sd / 2); else if (d !== PAD.navD && SIDEWAYS[it[PAD.sel]?.dataset.act]) act(it[PAD.sel].dataset.act, sd / 2); if (up && PAD.on) pauseAt(PAD.sel); }
       PAD.navD = d; if (hit(0)) { if (it[PAD.sel]?.dataset.act) act(it[PAD.sel].dataset.act); } else if (hit(1) || hit(9)) setUI('play');
     }
   }
@@ -7450,7 +7465,7 @@ function walkCamera(dt) {
 }
 function des2(pos, a, cp, dt, fov) { const c = Math.cos(cp); camSet(pos, _lv.copy(pos).add(_ld.set(Math.sin(a) * c, -Math.sin(cp), Math.cos(a) * c)), dt, fov); }
 const _cm4 = new THREE.Matrix4(), _cq4 = new THREE.Quaternion();
-function camSet(pos, look, dt, fov) { WK.blend = Math.min(1, WK.blend + dt / 0.75); const k = sstep(0, 1, WK.blend); _cq4.setFromRotationMatrix(_cm4.lookAt(pos, look, _up)); camera.position.lerpVectors(WK.cp0, pos, k); camera.quaternion.slerpQuaternions(WK.cq0, _cq4, k); CAM.view.set(Math.sin(WK.cy), 0, Math.cos(WK.cy)); CAM.dir.copy(CAM.view); CAM.pos.copy(camera.position); CAM.roll = 0; CAM.fov = lerp(CAM.fov, fov, 1 - Math.exp(-dt * 4)); if (Math.abs(camera.fov - CAM.fov) > 0.05) { camera.fov = CAM.fov; camera.updateProjectionMatrix(); } }
+function camSet(pos, look, dt, fov) { WK.blend = Math.min(1, WK.blend + dt / 0.75); const k = sstep(0, 1, WK.blend); _cq4.setFromRotationMatrix(_cm4.lookAt(pos, look, _up)); camera.position.lerpVectors(WK.cp0, pos, k); camera.quaternion.slerpQuaternions(WK.cq0, _cq4, k); CAM.view.set(Math.sin(WK.cy), 0, Math.cos(WK.cy)); CAM.dir.copy(CAM.view); CAM.pos.copy(camera.position); CAM.roll = 0; CAM.fov = lerp(CAM.fov, fov, 1 - Math.exp(-dt * 4)); if (camera.fov !== CAM.fov) { camera.fov = CAM.fov; camera.updateProjectionMatrix(); } }
 function camFree(x, y, z) { if (y < terrainH(x, z, false) + 0.2) return false; return lodgeAir(x, y, z); }
 /* keys, pad */
 const FOOTKEY = { w: 'f', arrowup: 'f', s: 'b', arrowdown: 'b', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r', shift: 'run' };
@@ -7666,7 +7681,7 @@ const cwR = (a, b) => a + (b - a) * Math.random(), cwN = new V3(), cwV = new V3(
 function cwHid(x, z) {   // behind a rise, from where the camera is?
   const c = camera.position, y = terrainH(x, z, false) + 1.9; for (let k = 0.12; k < 0.97; k += 0.07) if (terrainH(lerp(c.x, x, k), lerp(c.z, z, k), false) > lerp(c.y, y, k) + 0.1) return true; return false;
 }
-function cwSeen(x, z) { const dx = x - camera.position.x, dz = z - camera.position.z, d = Math.hypot(dx, dz) || 1; return d < 30 || d < 330 && (dx * CAM.view.x + dz * CAM.view.z) / d > 0.45; }
+function cwSeen(x, z) { const dx = x - camera.position.x, dz = z - camera.position.z, d = Math.hypot(dx, dz) || 1; return d < 30 || d < 330 && (dx * CAM.view.x + dz * CAM.view.z) / d > Math.min(0.45, FOV.side - 0.05); }
 function crowdFree(n) { n.q.sk.root.visible = n.q.shade.visible = false; n.q.n = null; const i = CROWD.list.indexOf(n); if (i >= 0) CROWD.list.splice(i, 1); for (const m of CROWD.list) { if (m.pal === n) m.pal = null; if (m.lead === n) crowdLoose(m); } }
 function crowdLoose(m) { m.lead = null; m.pal = null; m.b = m.goal = clamp(m.x - cwX(m, m.z), -8, 8); m.amp = 0; }
 function crowdPut(e, z, o = {}) {   // one more person, on trail e
@@ -7777,7 +7792,7 @@ function crowdBody(n, dt) {   // feet on the snow, or off it, and the figure put
       n.grab = n.T > 1.1 && Math.random() < 0.5 ? GRABS[['safety', 'mute', 'tail'][Math.floor(Math.random() * 3)]] : null; n.turn = n.T > 1.4 && !n.grab && Math.random() < 0.3 ? Math.random() < 0.5 ? -1 : 1 : 0; q.A.vary = Math.random(); }
     else { n.y = y > h ? Math.max(h, n.y - 2.5 * dt) : h; const v = (n.y - was) / Math.max(dt, 1e-3); n.vy = lerp(n.vy, clamp(v, -14, 14), lip ? 0 : 1 - Math.exp(-dt * (f ? 60 : 22))); } }
   n.land = Math.max(0, n.land - dt * 1.7); n.spin = n.off && n.turn ? n.turn * TAU * sstep(0.1, 0.92, n.air / n.T) : 0;
-  const dx = n.x - camera.position.x, dz = n.z - camera.position.z, far = Math.hypot(dx, dz), show = far < 14 || far < 400 && (dx * CAM.view.x + dz * CAM.view.z) / far > 0.30;
+  const dx = n.x - camera.position.x, dz = n.z - camera.position.z, far = Math.hypot(dx, dz), show = far < 14 || far < 400 && (dx * CAM.view.x + dz * CAM.view.z) / far > Math.min(0.30, FOV.side - 0.15);
   r.scale.setScalar(q.k * Math.min(1, 0.02 + n.up)); n.up += dt * 1.4; r.visible = show; const sh = !TOUCH && far < 62, lod = far < 26 ? 0 : far < 85 ? 1 : 2; q.shade.visible = show && !sh && far < 190 && !n.off; if (!show) { q.pose.lastTime = NaN; return; }
   if (n.lod !== lod || q.lod !== lod) { n.lod = q.lod = lod; q.sk.mesh.geometry = q.sk.lod[lod][0]; q.sk.body.sides.forEach((s, i) => { s.skiM.geometry = q.sk.lod[lod][i + 1]; s.skiM.castShadow = sh && lod < 2; }); } if (q.sk.mesh.castShadow !== sh) q.sk.mesh.castShadow = sh;
   if (!n.off) { const g = 0.7, s = Math.sin(n.psi), c = Math.cos(n.psi), a = (terrainH(n.x + s * g, n.z + c * g, true) - terrainH(n.x - s * g, n.z - c * g, true)) / (2 * g), b = (terrainH(n.x + c * 0.4, n.z - s * 0.4, true) - terrainH(n.x - c * 0.4, n.z + s * 0.4, true)) / 0.8; cwN.set(-(s * a + c * b), 1, -(c * a - s * b)).normalize(); n.nrm.lerp(cwN, 1 - Math.exp(-dt * 16)).normalize(); }
