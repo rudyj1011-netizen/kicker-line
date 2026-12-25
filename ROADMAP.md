@@ -12,6 +12,8 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 ## First person view (built Dec 25, 2026)
 
 - **What:** View in the pause menu switches between 3rd and 1st person on every map. Saved in the browser (`kickerline3d_view`).
+- **View in the air (second pass):** the body's rotation is drawn between physics steps (`R.drawQ`). A spin alone keeps the horizon level, a flip lets go of it, decided by the trick (`FP.lvl`) and not by which way up he is. The view's turning speed is eased (`FP.w3`), and so is the swing back after landing.
+- **Own body:** trunk and head aren't drawn. Arms and legs end on a soft straight line across the limb as seen on screen (`ownGhost`, vertex attribute `own`), so you never look into an open sleeve. Looking straight down a leg shows just the boots.
 - **How:** `fpCamera` runs last in `updateCamera` and blends the camera to the rider's eyes (`FP.w`). On snow it looks along the line he's riding with a little lean; in the air it's fixed to his body, so spins and flips go round as he would see them. `fpLive` says when it applies: not in a crash, a shop, the wardrobe or while aiming the rifle.
 - **His own body:** the head, hood and collar are skipped by the `uHead` uniform (their shadow stays), and `FPSKIN` drops anything right against the lens. `POSE.fp` lifts the gloves into view on snow. Riding physics are untouched.
 - **Field of view:** `FOV.v` (30 to 110, 70 = as designed, saved as `kickerline3d_fov`). `fovCamera` scales whatever zoom the active camera asked for, so new cameras need no extra work. The rifle sight, fitting room, food menu and title screen keep their own. `FOV.side` is how far sideways the picture reaches; use it for anything hidden when out of view.

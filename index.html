@@ -4266,14 +4266,26 @@ function skMaterial(map, U) {
   const m = shiny(new THREE.MeshStandardMaterial({ map, bumpMap: skBump(0), bumpScale: 2.2, vertexColors: true, roughness: 1, metalness: 1 }), 0.9);
   m.defines.SUN_SMOOTH = 1;
   m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 surf; varying vec4 vSurf; varying vec3 vSkP; uniform float uHead;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = surf; vSkP = position;').replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_SKINNING\nif (abs(skinIndex.x - uHead) < 0.5 || abs(skinIndex.w - uHead) < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#endif');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 surf; varying vec4 vSurf; varying vec3 vSkP; uniform float uHead;\n#ifdef FPSKIN\nattribute vec2 own; varying vec2 vOwn; varying vec3 vLine; varying float vLeg; uniform float uCut[5]; uniform vec3 uLine[5]; uniform vec2 uLeg;\n#endif')
+      .replace('#include <begin_vertex>', '#ifdef FPSKIN\n{ int l = int(own.x + 0.5); vOwn = vec2(own.y - uCut[l], mod(own.x, 2.0) < 0.5 && own.x > 0.5 ? own.y : own.y - 0.6); vLine = uLine[l]; vLeg = own.y > 2.5 ? 1.0 : l == 1 ? uLeg.x : l == 3 ? uLeg.y : 1.0; }\n#endif\n#include <begin_vertex>').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = surf; vSkP = position;').replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_SKINNING\nif (abs(skinIndex.x - uHead) < 0.5 || abs(skinIndex.w - uHead) < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#endif');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vSurf; varying vec3 vSkP; uniform vec3 uLensA, uLensB; uniform float uSnow, uRoom, uHead;   // surf: roughness, metal, mirror lens, how readily snow sticks
+      varying vec4 vSurf; varying vec3 vSkP; uniform vec3 uLensA, uLensB; uniform float uSnow, uRoom, uHead, uOwn;
+      #ifdef FPSKIN
+      varying vec2 vOwn; varying vec3 vLine; varying float vLeg;
+      #endif
+        // surf: roughness, metal, mirror lens, how readily snow sticks
       float skH(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
       float skN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(skH(i), skH(i + vec2(1, 0)), f.x), mix(skH(i + vec2(0, 1)), skH(i + vec2(1, 1)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
       #ifdef FPSKIN
-      if (uHead > -0.5 && length(vViewPosition) < 0.24 + 0.04 * skH(gl_FragCoord.xy)) discard;   // first person: nothing of his own right up against the lens
+      if (uOwn > 0.0) {   // first person: solid from here on out, and the rest melts away, as does anything right up against the lens
+        float o = mix(1.0, vLeg * max(max(smoothstep(1.42, 1.62, vOwn.y), smoothstep(0.35, 0.6, vOwn.x)), smoothstep(-0.45, -0.1, vOwn.x) * smoothstep(0.0, 0.11, dot(inverseTransformDirection(-normalize(vViewPosition), viewMatrix), vLine))), uOwn);
+        #ifdef FPGHOST
+        if (o < 0.004 || o > 0.995) discard; diffuseColor.a *= o;
+        #else
+        if (o < 0.99) discard;
+        #endif
+      }
       #endif
       float skS = 0.0; {   // snow: clumps with a dusting round them, along the cloth (or, on plain one-colour parts, through the shape)
         vec2 q = dot(fwidth(vMapUv), vec2(1.0)) < 1e-7 ? (vSkP.xy + vSkP.z * vec2(0.71, 0.43)) * 0.30 : vMapUv;
@@ -4292,7 +4304,7 @@ function skMaterial(map, U) {
         outgoingLight = mirror + pow(1.0 - max(0.0, dot(eye, normal)), 3.0) * (0.25 + 0.5 * uLensB) + pow(max(0.0, dot(ray, normalize(${glv(SUN_DIR)}))), 140.0) * vec3(4.0, 3.2, 2.2);
       }
       #include <opaque_fragment>`); };
-  m.customProgramCacheKey = () => 'kicker-skier-5'; return m;
+  m.customProgramCacheKey = () => 'kicker-skier-6'; return m;
 }
 
 /* ---- the shapes */
@@ -4449,7 +4461,23 @@ function skierShape(B, o, far = 0) {   // everything but the skis, for one combi
     K.add(po, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new V3(0, 0.060, -0.016), new V3(sg * 0.022, 0.030, -0.058), new V3(sg * 0.034, -0.028, -0.070), new V3(sg * 0.010, -0.050, -0.062), new V3(-sg * 0.012, -0.005, -0.052), new V3(0, 0.056, -0.018)]), 24, 0.0042, 5).scale(1, 1, 1), 'black', SOFTS);
   }
   for (let i = 0; i < K.p.length / 3; i++) if ((K.bi[i * 4] === ch.userData.slot || K.bi[i * 4 + 1] === ch.userData.slot) && K.p[i * 3 + 1] > 0.02 && Math.abs(K.p[i * 3]) < 0.14) K.bi[i * 4 + 3] = hd.userData.slot;   // the jacket's neck too
-  const g = K.done(); SKSHAPES.set(key, g); return g;
+  if (!far) K.own = ownFade(B, K);
+  const g = K.done(); if (K.own) g.setAttribute('own', new THREE.Float32BufferAttribute(K.own, 2)); SKSHAPES.set(key, g); return g;
+}
+function ownFade(B, K) {   // for first person: which limb each point belongs to (0 the trunk, then leg, arm, leg, arm) and how far down it (0 hip or shoulder, 1 knee or elbow, 2 ankle or wrist)
+  const L = [], t = []; B.sides.forEach((S, i) => { const put = (b, l, v) => { L[b.userData.slot] = l; t[b.userData.slot] = v; }; for (const b of S.leg) put(b, 1 + 2 * i, b.userData.t); for (const b of S.arm) put(b, 2 + 2 * i, b.userData.t); put(S.boot, 1 + 2 * i, 3); put(S.shaft, 1 + 2 * i, 3); put(S.hand, 2 + 2 * i, 3); put(S.pole, 2 + 2 * i, 3); });
+  const o = new Float32Array(K.p.length / 3 * 2); for (let i = 0; i < o.length / 2; i++) { const l = L[K.bi[i * 4]] || 0; let v = 0; for (let k = 0; k < 4; k++) { const w = K.bw[i * 4 + k] || 0, j = K.bi[i * 4 + k]; if (w) v += w * (t[j] ?? 0); } o[i * 2] = l; o[i * 2 + 1] = l ? v : -9; } return o;
+}
+const OWN = [[0, 0.50, 1.3], [1, 1.14, 1.42]], _ow = new V3(), _op = new V3(), _od = new V3(), ownAt = (B, t, o) => { let j = 1; while (j < B.length - 1 && B[j].userData.t < t) j++; const a = B[j - 1].userData.t, b = B[j].userData.t; return o.lerpVectors(B[j - 1].position, B[j].position, clamp((t - a) / (b - a), 0, 1)); };   // leg, arm: never drawn above here · always drawn below here
+function ownGhost(sk, k, eye, dt = 0) {   // each limb ends on a soft straight line across it, as he sees it, just before it would come too close to his eyes: so you never look into an open sleeve. The soft edge is a second, see-through pass over the same body. k: how far he's in first person
+  sk.U.uOwn.value = k; let g = sk.ghost; if (k < 0.01) { if (g) g.visible = false; sk.cutOn = false; return; }
+  if (!g) { const m = skMaterial(sk.tex, sk.U); m.defines.FPSKIN = 1; m.defines.FPGHOST = 1; m.transparent = true; m.depthWrite = false; g = sk.ghost = new THREE.SkinnedMesh(sk.mesh.geometry, m); g.bind(sk.mesh.skeleton, sk.mesh.bindMatrix); g.frustumCulled = false; g.receiveShadow = true; g.boundingSphere = sk.mesh.boundingSphere; sk.root.add(g); }
+  g.visible = true; g.geometry = sk.mesh.geometry; g.material.bumpScale = sk.mat.bumpScale; g.material.bumpMap = sk.mat.bumpMap;
+  _ow.copy(eye).sub(sk.root.position).applyQuaternion(_sq.copy(sk.root.quaternion).invert());   // his eyes, in the frame the bones live in
+  const C = sk.U.uCut.value; sk.body.sides.forEach((S, i) => { for (const [arm, lo, hi] of OWN) {
+    const B = arm ? S.arm : S.leg, near = arm ? 0.36 : 0.40; let c = lo; for (let j = B.length - 1; j > 0; j--) { const a = B[j - 1].userData.t; if (a > hi) continue; const d = B[j - 1].position.distanceTo(_ow); if (d < near) { const e = B[j].position.distanceTo(_ow); c = lerp(a, B[j].userData.t, clamp((near - d) / Math.max(0.001, e - d), 0, 1)); break; } }
+    c = clamp(c, lo, hi); const n = 1 + 2 * i + arm; C[n] = sk.cutOn ? C[n] + (c - C[n]) * (1 - Math.exp(-dt * 10)) : c;
+    ownAt(B, C[n] - (arm ? 0.7 : 0.3), _op); ownAt(B, C[n] + 0.6, _od).sub(_op); ownAt(B, C[n], _op).sub(_ow); const q = Math.max(0.02, _op.length()); if (!arm) sk.U.uLeg.value.setComponent(i, sstep(0.30, 0.55, Math.sqrt(Math.max(0, 1 - (_od.dot(_op) / (q * Math.max(1e-4, _od.length()))) ** 2)))); _od.addScaledVector(_op, -_od.dot(_op) / (q * q)).normalize().multiplyScalar(q).applyQuaternion(sk.root.quaternion); sk.U.uLine.value[n].copy(_od); } });   // the plane through his eyes and that point, square across the limb (and looking straight down a trouser leg: just the boots) sk.cutOn = true;
 }
 function dressSkier(sk, o) {   // put an outfit on: new paint always, new shape only when the cut changes
   sk.fit = { ...o }; skPaint(sk.canvas, o); sk.tex.needsUpdate = true; sk.mesh.geometry = skierShape(sk.body, o); sk.body.sides.forEach((q, i) => { q.skiM.geometry = skiGeo(i, o); }); sk.mat.bumpScale = o.street ? 0.35 : 2.2; const b = skBump(o.jcut); if (sk.mat.bumpMap !== b) { sk.mat.bumpMap = b; } const L = WLENS[o.lens]; sk.U.uLensA.value.setRGB(...L[1]); sk.U.uLensB.value.setRGB(...L[2]);
@@ -4458,7 +4486,7 @@ function makeSkier(o = LOOKS[0][1], size = TOUCH ? 1024 : 2048) {
   const root = new THREE.Group(), body = { sides: [] }, bones = [];
   const joint = () => { const b = new THREE.Bone(); b.userData.slot = bones.length; root.add(b); bones.push(b); return b; }, chain = T => T.map(t => { const b = joint(); b.userData.t = t; return b; });
   body.pelvis = joint(); body.coat = chain(COATT); body.chest = joint(); body.head = joint();
-  const canvas = skCanvas(size), tex = skTex(canvas, true), U = { uLensA: { value: new THREE.Color() }, uLensB: { value: new THREE.Color() }, uSnow: { value: 0 }, uRoom: { value: 0 }, uHead: { value: -1 } }, mat = skMaterial(tex, U), skiMat = skMaterial(tex, U); mat.defines.FPSKIN = 1;
+  const canvas = skCanvas(size), tex = skTex(canvas, true), U = { uLensA: { value: new THREE.Color() }, uLensB: { value: new THREE.Color() }, uSnow: { value: 0 }, uRoom: { value: 0 }, uHead: { value: -1 }, uOwn: { value: 0 }, uCut: { value: [9, 0, 0, 0, 0] }, uLine: { value: [0, 1, 2, 3, 4].map(() => new V3()) }, uLeg: { value: new THREE.Vector2(1, 1) } }, mat = skMaterial(tex, U), skiMat = skMaterial(tex, U); mat.defines.FPSKIN = 1;
   for (let i = 0; i < 2; i++) { const side = { leg: chain(LEGT), arm: chain(ARMT), boot: joint(), shaft: joint(), hand: joint(), pole: joint(), ski: new THREE.Group() }; body.sides.push(side); body[i ? 'skiR' : 'skiL'] = side.ski; root.add(side.ski); const m = side.skiM = new THREE.Mesh(skiGeo(i, o), skiMat); m.castShadow = m.receiveShadow = true; side.ski.add(m); }
   // Identity inverse binds: the skin stores vertices directly in ring space.
   const rig = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), mesh = new THREE.SkinnedMesh(skierShape(body, o), mat); mesh.bind(rig, new THREE.Matrix4()); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.boundingSphere = new THREE.Sphere(new V3(0, 0.85, 0), 2.8); root.add(mesh);
@@ -5243,7 +5271,8 @@ const AUTO = { on: true };   // the autopilot rides on the title screen (and dri
    (do both and the flip axis rides the spin: corks). Land within reach of the snow's angle. */
 const R = {
   bv: new V3(), bvOn: false, carry: 0,
-  p: new V3(), v: new V3(), prevP: new V3(), psi: 0, Q: new THREE.Quaternion(), state: 'ride',
+  p: new V3(), v: new V3(), prevP: new V3(), psi: 0, Q: new THREE.Quaternion(), prevQ: new THREE.Quaternion(), drawQ: new THREE.Quaternion(),   // (prevQ: a step ago · drawQ: as drawn, in between)
+  state: 'ride',
   edge: 0, tuck: 0, crouch: 0, scrub: 0, lean: 0, land: 0, airT: 0, coyote: 0, popLoad: 0, layout: 0, flipT: 0, layFlipT: 0,
   psiT: 0, sig: 0, phi: 0, roll: 0, wSig: 0, wPhi: 0, phi0: 0,
   grab: null, gw: 0, gv: 0, grabT: 0, grabBest: null, grabBestT: 0, holdingAtLand: false,
@@ -5345,6 +5374,7 @@ function wantedGrab(left) {   // hold for as long as you like, or just tap: a ta
   return (R.grab === R.lastG ? R.grabT < clamp((R.airT + left) * 0.46, 0.7, 1.4) && R.lastGT < 2 : R.lastGT < 0.45) ? R.lastG : null;
 }
 function stepRider(dt) {
+  R.prevQ.copy(R.Q);
   if (R.state !== 'ride') R.bvOn = false;
   if (R.state === 'walk') { IN.pop = false; stepWalk(dt); if (KL && ui === 'play' && TP.noteT > 0) TP.noteT -= dt; return; }
   if (WK.want > 0) { WK.want -= dt; if (R.state === 'ride' && R.speed < 1.25) return skisOff(); if (R.state !== 'ride' && R.state !== 'air') WK.want = 0; }
@@ -5557,8 +5587,8 @@ const airOffset = new THREE.Vector3(), airFeet = new THREE.Vector3(), airHead = 
 // every rendered frame (measureCom). Flips and spins turn about this point.
 const comLocal = new THREE.Vector3(0, 0.86, -0.06);
 function comHeight() { return comLocal.y; }
-function comOffset() {
-  return airOffset.copy(comLocal).applyQuaternion(R.Q);
+function comOffset(Q = R.Q) {
+  return airOffset.copy(comLocal).applyQuaternion(Q);
 }
 function takeOff(popped, s0 = 0) {
   R.fromRail = null; { const f = RAIL && s0 === 0 ? spRampAt(R.p) : null; R.jib = !!f; if (f) railAim(f); }
@@ -6778,11 +6808,12 @@ function biaCamera(dt) {
   camera.updateProjectionMatrix(); CAM.pos.copy(camera.position); CAM.fov = 60; CAM.view.set(1, 0, 0);
 }
 /* ============================================================== first person: the same camera, but behind his goggles. On the snow it looks down
-   the line he's riding and leans a little with him; in the air it's fixed to his body, so a spin or a flip goes round the way it would for him, and
-   once he's down his head comes back round to where he's going. A crash steps back outside. His own head isn't drawn (its shadow still is). */
-const FPKEY = 'kickerline3d_view', FP = { on: false, w: 0, q: new THREE.Quaternion(), rel: new THREE.Quaternion(), loc: new V3(), eye: new V3(), off: new V3(), corr: new V3(), dir: new V3(0, 0, 1), up: 0, t: 9, st: '', roll: 0, air: 0, cold: true, fov: 76 };
+   the line he's riding and leans a little with him; in the air it goes round with his body. A spin on its own keeps the horizon level, a flip lets go
+   of it, and which of the two it is comes from the trick, not from which way up he is, so nothing cuts in half way round. The view has weight: it
+   picks up and loses turning speed smoothly, whatever he does. Once he's down it comes back round to where he's going. A crash steps back outside. His own head isn't drawn (its shadow still is). */
+const FPKEY = 'kickerline3d_view', FP = { on: false, w: 0, q: new THREE.Quaternion(), rel: new THREE.Quaternion(), loc: new V3(), eye: new V3(), off: new V3(), corr: new V3(), dir: new V3(0, 0, 1), up: 0, t: 9, st: '', roll: 0, air: 0, lvl: 1, yaw: 0, v: new THREE.Quaternion(), aim: new THREE.Quaternion(), w3: new V3(), land: new THREE.Quaternion(), landT: 9, landS: 1, cold: true, fov: 76 };
 try { FP.on = !FRESH && localStorage.getItem(FPKEY) === '1'; } catch (e) {}
-const _fpT = new THREE.Quaternion(), _fpR = new THREE.Quaternion(), _fpM = new THREE.Matrix4(), _fpA = new V3(), _fpB = new V3(), _fpO = new V3(), _fpX = new V3(1, 0, 0), _fpY = new V3(0, 1, 0), _fpZ = new V3(0, 0, 1);
+const _fpT = new THREE.Quaternion(), _fpR = new THREE.Quaternion(), _fpP = new THREE.Quaternion(), _fpQ = new THREE.Quaternion(), _fpM = new THREE.Matrix4(), _fpA = new V3(), _fpB = new V3(), _fpO = new V3(), _fpX = new V3(1, 0, 0), _fpY = new V3(0, 1, 0), _fpZ = new V3(0, 0, 1);
 const FPFOOT = { foot: 1, sit: 1, sip: 1, down: 1, up: 1, rack: 1 };
 const fpLive = () => FP.on && CAM.mode === 'chase' && !wardOpen() && !BIA.on && (R.state === 'walk' ? !!FPFOOT[WK.mode] : R.state !== 'wipe');
 function fpShow() { const b = document.querySelector('#pause [data-act=view]'), p = b.querySelector('.pill'); p.classList.toggle('r', !FP.on); [...p.children].forEach((s, i) => s.classList.toggle('on', i === +!FP.on)); b.setAttribute('aria-label', `View: ${FP.on ? '1st' : '3rd'} person`); }
@@ -6790,7 +6821,7 @@ function fpSet(on) { FP.on = on; if (!FRESH) try { localStorage.setItem(FPKEY, o
 function fpCamera(dt, snap) {
   const live = fpLive(), st = R.state, walk = st === 'walk', air = st === 'air', head = skier.U.uHead;
   if (snap) { FP.w = +live; FP.cold = true; } else FP.w = clamp(FP.w + (live ? dt : -dt) / 0.5, 0, 1);
-  if (!FP.w) { head.value = -1; POSE.fp = 0; FP.cold = true; if (camera.near !== 0.25) { camera.near = 0.25; camera.updateProjectionMatrix(); } return; }
+  if (!FP.w) { head.value = -1; ownGhost(skier, 0); POSE.fp = 0; FP.cold = true; if (camera.near !== 0.25) { camera.near = 0.25; camera.updateProjectionMatrix(); } return; }
   const B = skier.body, Q = skier.root.quaternion, cold = FP.cold; FP.cold = false;
   // where his eyes are: worked out in his own frame, so the smoothing never lags behind a flip
   _fpA.set(0, -0.045, 0.02).applyQuaternion(B.head.quaternion).add(B.head.position); if (cold) FP.loc.copy(_fpA); else FP.loc.lerp(_fpA, 1 - Math.exp(-dt * (walk ? 16 : 26)));
@@ -6801,22 +6832,34 @@ function fpCamera(dt, snap) {
   else if (!air || cold) {
     if (R.stop > 0.02 && st === 'ride') _fpB.set(Math.sin(R.stopDir), 0, Math.cos(R.stopDir)); else if (flat < 2) _fpB.set(Math.sin(R.psi), 0, Math.cos(R.psi)); else _fpB.set(R.v.x / flat, 0, R.v.z / flat);
     const p = R.p, s = 2.2, dy = st === 'rail' ? (flat > 2 ? R.v.y / flat : 0) : (terrainH(p.x + _fpB.x * s, p.z + _fpB.z * s, true) - terrainH(p.x - _fpB.x * s, p.z - _fpB.z * s, true)) / (2 * s); _fpB.y = clamp(dy, -0.9, 0.7) * 0.72 - 0.25;
-    if (cold) FP.dir.copy(_fpB); else FP.dir.lerp(_fpB, 1 - Math.exp(-dt * 7)); FP.roll = cold ? 0 : lerp(FP.roll, st === 'ride' ? R.lean * 0.30 * (1 - 0.7 * R.stop) : 0, 1 - Math.exp(-dt * 6));
+    if (cold || FP.st === 'air') FP.dir.copy(_fpB); else FP.dir.lerp(_fpB, 1 - Math.exp(-dt * 7)); FP.roll = cold ? 0 : lerp(FP.roll, st === 'ride' ? R.lean * 0.30 * (1 - 0.7 * R.stop) : 0, 1 - Math.exp(-dt * 6));
   }
   if (air && FP.st !== 'air' && !cold) FP.rel.copy(Q).invert().multiply(FP.q);   // off the snow: from here the view turns with his body
   if (air && !cold) FP.q.copy(Q).multiply(FP.rel);
-  else { _fpM.lookAt(_fpA.set(0, 0, 0), FP.dir, _up); _fpT.setFromRotationMatrix(_fpM).multiply(_fpR.setFromAxisAngle(_fpZ, FP.roll)); if (cold) { FP.q.copy(_fpT); if (air) FP.rel.copy(Q).invert().multiply(FP.q); } else FP.q.slerp(_fpT, 1 - Math.exp(-dt * (walk ? 30 : lerp(1.2, 20, sstep(0, 0.8, FP.t))))); }
-  FP.air = cold ? +air : FP.air + ((air ? 1 : 0) - FP.air) * (1 - Math.exp(-dt * 6)); FP.st = st; _fpT.copy(FP.q);
-  if (FP.air > 0.01) {   // a head finds the horizon by itself, unless he's going over
-    _fpA.set(0, 0, -1).applyQuaternion(_fpT); _fpB.set(0, 1, 0).applyQuaternion(_fpT); const u = 0.75 * FP.air * sstep(0.25, 0.75, _fpB.y) * (1 - sstep(0.75, 0.95, Math.abs(_fpA.y))); if (u > 0.001) _fpT.slerp(_fpR.setFromRotationMatrix(_fpM.lookAt(_fpB.set(0, 0, 0), _fpA, _up)), u);
+  else { _fpM.lookAt(_fpA.set(0, 0, 0), FP.dir, _up); _fpT.setFromRotationMatrix(_fpM).multiply(_fpR.setFromAxisAngle(_fpZ, FP.roll)); if (cold || FP.st === 'air') { FP.q.copy(_fpT); if (air) FP.rel.copy(Q).invert().multiply(FP.q); } else FP.q.slerp(_fpT, 1 - Math.exp(-dt * (walk ? 30 : 20))); }
+  const was = FP.st; FP.air = cold ? +air : FP.air + ((air ? 1 : 0) - FP.air) * (1 - Math.exp(-dt * 6)); FP.st = st; _fpT.copy(FP.q);
+  { const over = air ? Math.max(sstep(0.7, 1.2, Math.abs(wrapPi(R.phi))), R.flipDir ? sstep(0.8, 2.0, Math.abs(R.wPhi)) : 0) : 0; FP.lvl = cold ? 1 - over : FP.lvl + (1 - over - FP.lvl) * (1 - Math.exp(-dt * (over > 1 - FP.lvl ? 9 : 4))); }   // 1: riding or spinning, 0: going over
+  if (FP.air > 0.01) {   // spinning: a head keeps the horizon level, and his eyes just under it
+    if (air) { if (was !== 'air' || cold) { _fpA.set(0, 0, -1).applyQuaternion(FP.q); FP.yaw = wrapPi(Math.atan2(_fpA.x, _fpA.z) - R.psiT - R.sig); } const y = R.psiT + R.sig + FP.yaw, u = FP.air * FP.lvl; if (u > 0.001) _fpT.slerp(_fpR.setFromRotationMatrix(_fpM.lookAt(_fpB.set(0, 0, 0), _fpA.set(Math.sin(y), -0.22, Math.cos(y)), _up)), u); }
   }
+  if (walk || cold) { FP.v.copy(_fpT); FP.w3.set(0, 0, 0); FP.landT = 9; }
+  else {
+    if (was === 'air' && !air) { FP.land.copy(_fpT).invert().multiply(FP.v); FP.landT = 0; FP.landS = 0.45 + 0.75 * _fpT.angleTo(FP.v) / Math.PI; }   // down: ease from wherever he was looking to where he's going, longer if it's further
+    if (air) FP.landT = 9; else if ((FP.landT += dt) < FP.landS) { const k = FP.landT / FP.landS; _fpT.multiply(_fpP.identity().slerp(FP.land, 1 - k * k * k * (k * (6 * k - 15) + 10))); }
+    if (dt > 0) {   // the view's own turning speed runs after the body's, and a light pull takes up what's left, so it never lags in a steady spin and never jerks when the trick changes
+      _fpP.copy(FP.aim).invert().multiply(_fpT); if (_fpP.w < 0) _fpP.set(-_fpP.x, -_fpP.y, -_fpP.z, -_fpP.w); const a = 2 * Math.acos(Math.min(1, _fpP.w)), m = Math.sqrt(1 - Math.min(1, _fpP.w * _fpP.w));
+      _fpA.set(_fpP.x, _fpP.y, _fpP.z).multiplyScalar(m > 1e-5 ? a / m / dt : 0); if (was !== st && was) _fpA.copy(FP.w3); FP.w3.lerp(_fpA, 1 - Math.exp(-dt / (air ? 0.10 : 0.06)));
+      const w = FP.w3.length(); if (w > 1e-4) FP.v.multiply(_fpP.setFromAxisAngle(_fpA.copy(FP.w3).multiplyScalar(1 / w), w * dt)); FP.v.slerp(_fpT, 1 - Math.exp(-dt * (air ? 6 : 10)));
+    }
+  }
+  FP.aim.copy(_fpT); _fpT.copy(FP.v);
   if (!walk && (LOOK.yaw || LOOK.pitch)) {   // looking round: about straight up on the snow, about his own spine in the air. As far as a neck goes
-    _fpA.set(0, 1, 0).applyQuaternion(_fpR.copy(FP.q).invert()).lerp(_fpY, FP.air).normalize(); _fpT.multiply(_fpR.setFromAxisAngle(_fpA, clamp(wrapPi(LOOK.yaw), -1.9, 1.9))).multiply(_fpR.setFromAxisAngle(_fpX, -clamp(LOOK.pitch, -0.7, 0.8)));
+    _fpA.set(0, 1, 0).applyQuaternion(_fpR.copy(FP.v).invert()).lerp(_fpY, FP.air * (1 - FP.lvl)).normalize(); _fpT.multiply(_fpR.setFromAxisAngle(_fpA, clamp(wrapPi(LOOK.yaw), -1.9, 1.9))).multiply(_fpR.setFromAxisAngle(_fpX, -clamp(LOOK.pitch, -0.7, 0.8)));
   }
   _fpB.set(0, 0, -1).applyQuaternion(_fpT); { const y = walk ? 0 : Math.abs(clamp(wrapPi(LOOK.yaw), -1.9, 1.9)), s = Math.max(st === 'ride' ? sstep(0, 1, R.stop) : 0, sstep(0.4, 1.5, y)); FP.eye.copy(renderPos).add(_fpO).addScaledVector(_fpB, 0.075 + 0.27 * s); FP.eye.y += 0.07 * s; }   // sideways on, he leans out past his own shoulder
   const k = sstep(0, 1, FP.w), fov = lerp(FP.fov, walk ? 70 : 80 + clamp(R.speed * 0.28, 0, 10), cold ? 1 : 1 - Math.exp(-dt * 2.5)); FP.fov = fov; camera.position.lerp(FP.eye, k); camera.quaternion.slerp(_fpT, k); camera.fov = lerp(CAM.fov, fov, k); camera.near = 0.09; camera.updateProjectionMatrix();
   const h = Math.hypot(_fpB.x, _fpB.z); if (k > 0.5 && h > 0.25) CAM.view.set(_fpB.x / h, 0, _fpB.z / h); if (!walk) LOOK.back = Math.max(LOOK.back, 1);   // a spin shows you the hill behind: keep it built
-  POSE.fp = k; head.value = camera.position.distanceToSquared(FP.eye) < 0.36 ? B.head.userData.slot : -1;
+  POSE.fp = k; { const d = camera.position.distanceTo(FP.eye); head.value = d < 0.6 ? B.head.userData.slot : -1; ownGhost(skier, +(d < 0.6), camera.position, dt); }
 }
 /* field of view: one slider, 30 to 110, for both views. 70 is the picture as it was designed; everything else widens or narrows that one, so going fast
    still opens it up. The rifle sight, the fitting room and the menus over the counter are framed shots and keep their own. */
@@ -8102,12 +8145,13 @@ const skierInput = {
   skid: 0, powder: 0, slope: 0, fall: 0, stop: 0
 };
 function placeSkier(alpha) {
+  if (R.prevQ.angleTo(R.Q) > 0.6) R.drawQ.copy(R.Q); else R.drawQ.slerpQuaternions(R.prevQ, R.Q, alpha);
   renderPos.lerpVectors(R.prevP, R.p, alpha);
-  if (R.state === 'air') renderPos.sub(comOffset());
+  if (R.state === 'air') renderPos.sub(comOffset(R.drawQ));
   const fit = wardOpen(); if (fit) { renderPos.copy(R.p); renderPos.y += FITY; }
   skier.root.position.copy(renderPos);
-  if (fit) skier.root.quaternion.setFromAxisAngle(_up, wardYaw()); else skier.root.quaternion.copy(R.Q);
-  renderCom.copy(renderPos).add(comOffset());
+  if (fit) skier.root.quaternion.setFromAxisAngle(_up, wardYaw()); else skier.root.quaternion.copy(R.drawQ);
+  renderCom.copy(renderPos).add(comOffset(R.drawQ));
 
   const A = skierInput, riding = R.state === 'ride', airborne = R.state === 'air';
   A.air = airborne ? 1 : 0;
@@ -8155,15 +8199,15 @@ function placeSkier(alpha) {
   poseSkier(A, clock);
   measureCom();
   if (R.state === 'air') {   // re-seat the body so its (possibly changed) centre of mass stays exactly on the flight path
-    renderPos.lerpVectors(R.prevP, R.p, alpha).sub(comOffset());
+    renderPos.lerpVectors(R.prevP, R.p, alpha).sub(comOffset(R.drawQ));
     skier.root.position.copy(renderPos);
     if (A.grab && A.gw > 0) {   // laid over in the grab: turns about his middle, eased back upright before he lands
       const q = A.grab.tilt, k = sstep(0, 1, A.gw) * sstep(0.12, 0.5, A.left) * (1 + 0.12 * A.tweak);
       _sq.setFromEuler(_tiltE.set(q[0] * k, q[1] * k, q[2] * k)); skier.root.quaternion.multiply(_sq);
-      skier.root.position.add(comOffset()).sub(_cm.copy(comLocal).applyQuaternion(skier.root.quaternion));
+      skier.root.position.add(comOffset(R.drawQ)).sub(_cm.copy(comLocal).applyQuaternion(skier.root.quaternion));
     }
   }
-  renderCom.copy(renderPos).add(comOffset());
+  renderCom.copy(renderPos).add(comOffset(R.drawQ));
 }
 const _tiltE = new THREE.Euler(), renderCom = new V3(), _cm = new V3(), _cf = new V3();
 function measureCom() {
