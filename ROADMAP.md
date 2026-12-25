@@ -9,6 +9,19 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 - **Riding feel is sacred.** Don't change how riding feels (carving, pop, air, landing physics) as a side effect of mode work.
 - **Minimal HUD.** No HUD beyond the minigame popups, the kicker speed gauge, and anything a mode below explicitly asks for, such as mode 4's distance counter.
 
+## First person view (built Dec 25, 2026)
+
+- **What:** View in the pause menu switches between 3rd and 1st person on every map. Saved in the browser (`kickerline3d_view`).
+- **How:** `fpCamera` runs last in `updateCamera` and blends the camera to the rider's eyes (`FP.w`). On snow it looks along the line he's riding with a little lean; in the air it's fixed to his body, so spins and flips go round as he would see them. `fpLive` says when it applies: not in a crash, a shop, the wardrobe or while aiming the rifle.
+- **His own body:** the head, hood and collar are skipped by the `uHead` uniform (their shadow stays), and `FPSKIN` drops anything right against the lens. `POSE.fp` lifts the gloves into view on snow. Riding physics are untouched.
+
+## Other skiers (built Dec 25, 2026)
+
+- **Where:** Kicker Line map only (`KL`). `crowdBusy(e)` is the headcount rule by trail rating; `crowdLone(e)` marks the double blacks, which stay empty (owner's rule). At most 20 people at once, 7 on phones (`CROWD.most`).
+- **How:** `crowdThink` tries lanes a few seconds ahead against jumps, rails, arch posts (`crowdWalls`), trees, each other and the player; `crowdRide` does the turns; `crowdYou` is contact with the player. Runs are not synced between friends online.
+- **Looks:** the same skier model as the player, with two lighter versions further off. No sounds, by the slope sound rule.
+- **Open:** tune crowd size and how readily they dodge from the owner's notes.
+
 ## Biathlon, experimental (built Dec 24, 2026)
 
 - **Course:** flag `BI`, map id `biath`. It is a race (`GS` is on too), so the clock, splits, nets, finish, mini map and results card are the Giant Slalom ones. Pitch, bends and rollers are in `BI_PITCH`, `BI_LEAN` and `BI_ROLL`; the two ranges are in `BIR` (position, target size). Targets are 40 m away on the rider's left. Auto-skating is faster on this map only, so the flat ranges don't drag.

@@ -210,6 +210,7 @@
     <button class="mi" data-act="restart">Back to the top <small>R</small></button>
     <button class="mi" data-act="how">Controls</button>
     <div class="tune"><label class="mi sl" data-sl="spin"><span>Spin level <small></small></span><input type="range" min="0" max="5" step="1" aria-label="Spin level"></label><label class="mi sl" data-sl="flip"><span>Flip level <small></small></span><input type="range" min="1" max="5" step="1" aria-label="Flip level"></label></div>
+    <button class="mi" data-act="view">View <small id="viewVal">3rd person</small></button>
     <button class="mi" data-act="gfx">Graphics <small id="gfxVal">Auto</small></button>
     <button class="mi" data-act="sound">Sound <small id="sndVal">On</small></button>
     <button class="mi" data-act="music">Music <small id="musVal">On</small></button>
@@ -2073,6 +2074,7 @@ function placeSun() {
     const swap = []; for (const c of chunks.values()) if (c.trees && c.trees.geometry !== FAR_GEO) { swap.push([c.trees, c.trees.geometry]); c.trees.geometry = FAR_GEO; c.trees.customDepthMaterial = farDepth; }
     const mats = swap.map(([t]) => t.material); for (const [t] of swap) t.material = farTreeMat;
     sun.shadow.autoUpdate = false; sky.visible = ranges[0].visible = false;   // an empty picture of nowhere: only the shadow map gets drawn
+    for (const n of CROWD.list) n.q.sk.mesh.castShadow = false;
     renderer.setRenderTarget(NOWHERE.rt); renderer.render(scene, NOWHERE.cam); renderer.setRenderTarget(null);
     sun.shadow.autoUpdate = true; sky.visible = ranges[0].visible = true;
     swap.forEach(([t, g], i) => { t.geometry = g; t.material = mats[i]; t.customDepthMaterial = pineDepth; });
@@ -4259,12 +4261,15 @@ function skMaterial(map, U) {
   const m = shiny(new THREE.MeshStandardMaterial({ map, bumpMap: skBump(0), bumpScale: 2.2, vertexColors: true, roughness: 1, metalness: 1 }), 0.9);
   m.defines.SUN_SMOOTH = 1;
   m.onBeforeCompile = sh => { Object.assign(sh.uniforms, U);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 surf; varying vec4 vSurf; varying vec3 vSkP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = surf; vSkP = position;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 surf; varying vec4 vSurf; varying vec3 vSkP; uniform float uHead;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSurf = surf; vSkP = position;').replace('#include <project_vertex>', '#include <project_vertex>\n#ifdef USE_SKINNING\nif (abs(skinIndex.x - uHead) < 0.5 || abs(skinIndex.w - uHead) < 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n#endif');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec4 vSurf; varying vec3 vSkP; uniform vec3 uLensA, uLensB; uniform float uSnow, uRoom;   // surf: roughness, metal, mirror lens, how readily snow sticks
+      varying vec4 vSurf; varying vec3 vSkP; uniform vec3 uLensA, uLensB; uniform float uSnow, uRoom, uHead;   // surf: roughness, metal, mirror lens, how readily snow sticks
       float skH(vec2 p) { return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
       float skN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(skH(i), skH(i + vec2(1, 0)), f.x), mix(skH(i + vec2(0, 1)), skH(i + vec2(1, 1)), f.x), f.y); }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
+      #ifdef FPSKIN
+      if (uHead > -0.5 && length(vViewPosition) < 0.24 + 0.04 * skH(gl_FragCoord.xy)) discard;   // first person: nothing of his own right up against the lens
+      #endif
       float skS = 0.0; {   // snow: clumps with a dusting round them, along the cloth (or, on plain one-colour parts, through the shape)
         vec2 q = dot(fwidth(vMapUv), vec2(1.0)) < 1e-7 ? (vSkP.xy + vSkP.z * vec2(0.71, 0.43)) * 0.30 : vMapUv;
         float n = 0.50 * skN(q * 90.0) + 0.28 * skN(q * 260.0) + 0.22 * skN(q * 900.0), a = clamp(vSurf.w * (0.55 + 0.45 * uSnow) + 0.30 * uSnow * step(0.001, vSurf.w), 0.0, 0.85);
@@ -4358,16 +4363,18 @@ function skierShape(B, o) {   // everything but the skis, for one combination of
     return [skSq(x, 0.84) * (rx + g + w), f + skSq(z, 0.84) * (rz + g + w) + zp, -0.030 * x * x * sstep(0.38, 0.47, t) - (0.030 + 0.045 * jl) * back * (1 - sstep(hem, hem + 0.16, t)) + 0.014 * front * (1 - sstep(hem, hem + 0.1, t)), ao * (1 + bf * 11), 0, f]; };
   K.tube({ bones: B.coat, T: COATT, unit: 1, rings: [[hem + 0.09, 0.45], [hem + 0.07, 0.86], [hem + 0.012, 0.93], [hem, 0.965], [hem, 1], ...skSteps(hem + 0.006, 0.535, sd(puff ? 74 : 58))], sides: sd(64), a0: 1.5 * Math.PI, flip: true, reg: 'torso', v: TORSO, s: puff ? [0.62, 0, 0, 0.1] : CLOTHS, shape: coat });
   // hood lying on the back, collar standing round the neck
+  const neck0 = K.p.length / 3, neckBits = a => { for (let i = a; i < K.p.length / 3; i++) K.bi[i * 4 + 3] = hd.userData.slot; };
   const hood = skCurve([[-0.165, 0.052, 0.024, -0.150], [-0.140, 0.098, 0.046, -0.152], [-0.095, 0.135, 0.066, -0.146], [-0.035, 0.150, 0.088, -0.120], [0.020, 0.150, 0.106, -0.086], [0.060, 0.146, 0.118, -0.056], [0.084, 0.140, 0.119, -0.043]]);
   const hs = (t, a) => { const [rx, rz, f] = hood(t), x = Math.cos(a), z = Math.sin(a), w = 0.006 * skFold(t * 34 + 2.6 * Math.abs(x) + 1.2 * skWob(a, t)) * (1 - sstep(0.03, 0.075, t)); return [skSq(x, 0.88) * (rx + w), f + skSq(z, 0.88) * (rz + w), (0.030 - 0.026 * sstep(0, 0.08, t)) * x * x - 0.018 * Math.max(0, -z) * (1 - x * x), 1 + w * 24 - 0.25 * (1 - sstep(-0.16, -0.10, t)), 0, f]; };
   K.tube({ bones: [ch], T: [0], unit: 1, rings: [[-0.165, 0.1], ...skSteps(-0.165, 0.084, sd(26)), [0.092, 0.975], [0.093, 0.93], [0.084, 0.88], [0.03, 0.78], [-0.02, 0.60]], sides: sd(44), a0: 1.5 * Math.PI, flip: true, reg: 'hood', v: [-0.16, 0.115].reverse(), s: CLOTHS, shape: hs });
   const col = skCurve([[-0.03, 0.118, 0.112, 0.002], [0.03, 0.112, 0.108, 0.006], [0.08, 0.104, 0.102, 0.012], [0.112, 0.103, 0.102, 0.016]]);
   K.tube({ bones: [ch], T: [0], unit: 1, rings: [...skSteps(-0.03, 0.112, sd(12)), [0.117, 0.965], [0.112, 0.92], [0.05, 0.86]], sides: sd(36), a0: 1.5 * Math.PI, flip: true, reg: 'collar', v: [0.118, -0.03], s: CLOTHS, shape: (t, a) => { const [rx, rz, f] = col(t), w = jAmp * 0.5 * skFold(t * 60 + 2 * skWob(a, t)); return [Math.cos(a) * (rx + w), f + Math.sin(a) * (rz + w), 0.006 * Math.sin(a), 1 + w * 20, 0, f]; } });
   for (const s of [-1, 1]) K.add(ch, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new V3(s * 0.045, 0.045, 0.112), new V3(s * 0.052, 0.0, 0.142), new V3(s * 0.050, -0.05, 0.160), new V3(s * 0.054, -0.085, 0.166)]), 10, 0.0024, 6), 'white', SOFTS), K.add(ch, new THREE.CapsuleGeometry(0.0045, 0.014, 3, 8).translate(s * 0.054, -0.094, 0.167), 'zip', PLAS);   // hood cords
+  neckBits(neck0);
   // head: a neck warmer pulled up over nose and chin
   const face = skCurve([[-0.215, 0.060, 0.058, -0.012], [-0.195, 0.071, 0.070, -0.010], [-0.17, 0.077, 0.080, -0.003], [-0.142, 0.079, 0.093, 0.006], [-0.115, 0.084, 0.102, 0.009], [-0.085, 0.090, 0.108, 0.008], [-0.05, 0.097, 0.112, 0.004], [0.0, 0.100, 0.114, 0]]);
   K.tube({ bones: [hd], T: [0], unit: 1, rings: skSteps(-0.215, 0, sd(36)), sides: sd(40), a0: 1.5 * Math.PI, flip: true, reg: 'neck', v: [0, -0.245], s: SOFTS, shape: (t, a) => { const [rx, rz, f] = face(t), x = Math.cos(a), z = Math.sin(a), X = x * rx, fr = z > 0 ? 1 : 0, nose = 0.024 * Math.exp(-((X / 0.019) ** 2)) * Math.exp(-(((t + 0.080) / 0.024) ** 2)) * fr, chin = 0.010 * Math.exp(-((X / 0.032) ** 2)) * Math.exp(-(((t + 0.143) / 0.017) ** 2)) * fr, lip = -0.006 * Math.exp(-((X / 0.03) ** 2)) * Math.exp(-(((t + 0.120) / 0.010) ** 2)) * fr, w = 0.0065 * skFold(t * 78 + 1.7 * Math.abs(x) + 1.6 * skWob(a, t)) * (1 - sstep(-0.165, -0.125, t)) + 0.0016 * skFold(t * 95 - 2.4 * Math.abs(x)) * sstep(-0.13, -0.10, t); return [x * (rx + w), f + z * (rz + w) + nose + chin + lip, 0, 1 + w * 22]; } });
-  { const n0 = K.uv.length; K.tube({ bones: [ch], T: [0], unit: 1, rings: skSteps(-0.02, 0.155, 10), sides: sd(28), a0: 1.5 * Math.PI, flip: true, reg: 'neck', v: [0.2, -0.02], s: SOFTS, shape: (t, a) => { const w = 0.004 * skFold(t * 70 + 1.5 * skWob(a, t)), k = 0.088 - 0.10 * Math.max(0, t - 0.08); return [Math.cos(a) * (k + w), 0.012 + Math.sin(a) * (k + w), 0, 1 + w * 40 - 0.2 * (1 - sstep(0.08, 0.13, t))]; } }); }
+  { const n0 = K.uv.length; K.tube({ bones: [ch], T: [0], unit: 1, rings: skSteps(-0.02, 0.155, 10), sides: sd(28), a0: 1.5 * Math.PI, flip: true, reg: 'neck', v: [0.2, -0.02], s: SOFTS, shape: (t, a) => { const w = 0.004 * skFold(t * 70 + 1.5 * skWob(a, t)), k = 0.088 - 0.10 * Math.max(0, t - 0.08); return [Math.cos(a) * (k + w), 0.012 + Math.sin(a) * (k + w), 0, 1 + w * 40 - 0.2 * (1 - sstep(0.08, 0.13, t))]; } }); neckBits(n0 / 2); }
   { const n0 = K.uv.length, [u, v] = skSw(o.hat === 2 ? 'glove' : 'black'); K.tube({ bones: [hd], T: [0], unit: 1, rings: [[-0.03, 1], [0.0, 1], [0.03, 1], [0.05, 0.9]], sides: sd(28), a0: 0, reg: 'neck', v: [9, 10], s: SOFTS, shape: (t, a) => [Math.cos(a) * 0.099, Math.sin(a) * (Math.sin(a) > 0 ? 0.124 : 0.112), 0, 0.8] }); for (let k = n0; k < K.uv.length; k += 2) { K.uv[k] = u; K.uv[k + 1] = v; } }   // forehead, in the shade
   // helmet: an outer shell over a lower one, vents, a small peak; or a beanie with a turned-up cuff
   const cz = -0.012, dome = (th2, y) => { const q = Math.sin(th2), bean = o.hat > 0, Y = bean ? 0.166 : 0.1475, r = y > 0 ? Math.pow(Math.max(0, 1 - Math.pow(y / Y, 2.35)), 0.5) : 1 - 0.09 * Math.pow(-y / 0.07, 2); let rx = bean ? 0.111 : 0.1235, rz = bean ? 0.127 : 0.1475; const step = 0.024 - 0.018 * q; let e = 0; if (!bean) { e = 0.0042 * sstep(step - 0.003, step + 0.002, y) + 0.0022 * Math.exp(-(((Math.cos(th2) * r - 0.0) / 0.16) ** 2)) * sstep(0.05, 0.1, y); } else e = 0.0065 * (1 - sstep(0.046, 0.050, y)) + 0.0011 * Math.cos(44 * th2) + 0.003 * Math.sin(3 * th2 + 40 * y) * sstep(0.06, 0.12, y); return [Math.cos(th2) * (rx * (1 - 0.05 * q) * r + e), y, cz + q * (rz * r + e)]; };
@@ -4436,6 +4443,7 @@ function skierShape(B, o) {   // everything but the skis, for one combination of
     K.add(po, new THREE.TorusGeometry(0.040, 0.004, 6, 26).rotateX(Math.PI / 2).translate(0, -1.066, 0), 'rubber', RUBS); for (let q = 0; q < 4; q++) K.add(po, new THREE.BoxGeometry(0.078, 0.004, 0.007).rotateY(q * Math.PI / 4).translate(0, -1.066, 0), 'rubber', RUBS); cy(0.012, 0.009, -1.078, -1.046, 'rubber', RUBS);
     K.add(po, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new V3(0, 0.060, -0.016), new V3(sg * 0.022, 0.030, -0.058), new V3(sg * 0.034, -0.028, -0.070), new V3(sg * 0.010, -0.050, -0.062), new V3(-sg * 0.012, -0.005, -0.052), new V3(0, 0.056, -0.018)]), 24, 0.0042, 5).scale(1, 1, 1), 'black', SOFTS);
   }
+  for (let i = 0; i < K.p.length / 3; i++) if ((K.bi[i * 4] === ch.userData.slot || K.bi[i * 4 + 1] === ch.userData.slot) && K.p[i * 3 + 1] > 0.02 && Math.abs(K.p[i * 3]) < 0.14) K.bi[i * 4 + 3] = hd.userData.slot;   // the jacket's neck too
   const g = K.done(); SKSHAPES.set(key, g); return g;
 }
 function dressSkier(sk, o) {   // put an outfit on: new paint always, new shape only when the cut changes
@@ -4445,7 +4453,7 @@ function makeSkier(o = LOOKS[0][1], size = TOUCH ? 1024 : 2048) {
   const root = new THREE.Group(), body = { sides: [] }, bones = [];
   const joint = () => { const b = new THREE.Bone(); b.userData.slot = bones.length; root.add(b); bones.push(b); return b; }, chain = T => T.map(t => { const b = joint(); b.userData.t = t; return b; });
   body.pelvis = joint(); body.coat = chain(COATT); body.chest = joint(); body.head = joint();
-  const canvas = skCanvas(size), tex = skTex(canvas, true), U = { uLensA: { value: new THREE.Color() }, uLensB: { value: new THREE.Color() }, uSnow: { value: 0 }, uRoom: { value: 0 } }, mat = skMaterial(tex, U), skiMat = skMaterial(tex, U);
+  const canvas = skCanvas(size), tex = skTex(canvas, true), U = { uLensA: { value: new THREE.Color() }, uLensB: { value: new THREE.Color() }, uSnow: { value: 0 }, uRoom: { value: 0 }, uHead: { value: -1 } }, mat = skMaterial(tex, U), skiMat = skMaterial(tex, U); mat.defines.FPSKIN = 1;
   for (let i = 0; i < 2; i++) { const side = { leg: chain(LEGT), arm: chain(ARMT), boot: joint(), shaft: joint(), hand: joint(), pole: joint(), ski: new THREE.Group() }; body.sides.push(side); body[i ? 'skiR' : 'skiL'] = side.ski; root.add(side.ski); const m = side.skiM = new THREE.Mesh(skiGeo(i, o), skiMat); m.castShadow = m.receiveShadow = true; side.ski.add(m); }
   // Identity inverse binds: the skin stores vertices directly in ring space.
   const rig = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())), mesh = new THREE.SkinnedMesh(skierShape(body, o), mat); mesh.bind(rig, new THREE.Matrix4()); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.boundingSphere = new THREE.Sphere(new V3(0, 0.85, 0), 2.8); root.add(mesh);
@@ -4867,7 +4875,7 @@ function poseRide(A, time) {
   const grip = 1 - 0.30 * A.skid - 0.16 * P.powder;
   const angulation = groundWeight * (0.46 * P.leanLag + 0.095 * P.edgeLag) * grip;
   const switchLook = P.switchLook;
-  const slow = (1 - sstep(0.7, 3.25, P.velocity)) * groundWeight * (1 - flail);
+  const slow = (1 - sstep(0.7, 3.25, P.velocity)) * groundWeight * (1 - flail) * (1 - (A.rest || 0));
   const skate = Math.sin(P.stride) * slow, stride = Math.cos(P.stride) * slow;
   const age = P.popAge;
   const preload = sstep(0, 0.045, age) * (1 - sstep(0.045, 0.114, age));
@@ -5002,7 +5010,7 @@ function poseRide(A, time) {
   const rootLean = A.lean * groundWeight;
   P.snowQ.setFromAxisAngle(_skZ, rootLean);
   const edgeAngle = rootLean + carve * (0.145 + 0.075 * speed) * grip;
-  const lateral = lerp(0.150, 0.069, steez) + 0.038 * ast + 0.019 * bend + 0.018 * P.powder + 0.013 * slow + 0.05 * arl;
+  const lateral = lerp(0.150, 0.069, steez) + 0.038 * ast + 0.019 * bend + 0.018 * P.powder + 0.013 * slow + 0.05 * arl + (A.plow ? 0.13 * A.plow : 0);
   const skiLift = 0.052 * air + 0.053 * float + 0.225 * tuck;
   const swing = 0.055 * spin * float;
   for (let i = 0; i < 2; i++) {
@@ -5010,7 +5018,7 @@ function poseRide(A, time) {
     const inside = sg * carve;
     const skatingFoot = slow * (0.5 + 0.5 * sg * Math.sin(P.stride));
     let yaw = P.scrub * 0.92 + sg * (0.065 * slow + 0.083 * skatingFoot)
-      + sg * 0.033 * float * (1 - steez) + swing;
+      + sg * 0.033 * float * (1 - steez) + swing - (A.plow ? sg * 0.30 * A.plow : 0);
     let skiPitch = -0.042 * float + 0.039 * sg * spin * float
       + 0.045 * tuck - 0.043 * launch;
     let roll = edgeAngle + sg * 0.035 * float + sg * 0.023 * skatingFoot;
@@ -5128,6 +5136,8 @@ function poseRide(A, time) {
       dy = lerp(dy, -0.13 + sg * (0.07 * Math.sign(rl) + 0.42 * tip) + 0.05 * vnoise(time * 1.3, i * 6.7, 645), 0.85 * arl);
     }
     if (steez > 0.01) { const q = steez * groundWeight * live * (1 - ast) * (1 - arl) * (1 - 0.8 * speedTuck) * (1 - 0.35 * Math.abs(carve)); dx = lerp(dx, sg * (0.13 + 0.03 * n3 * sg), 0.75 * q); dy = lerp(dy, -0.475 + 0.03 * n1 * sg, 0.8 * q); dz = lerp(dz, 0.19 + 0.05 * n2 * sg, 0.7 * q); }   // steez: hands down, nothing to prove
+
+    if (P.fp > 0.01) { const q = 0.8 * P.fp * groundWeight * live * (1 - arl), s = 1 - 0.8 * ast; dx = lerp(dx, sg * (0.13 + 0.05 * n2 * sg + 0.06 * speed), q); dy = lerp(dy, -0.215 - 0.36 * ast + 0.05 * inside * s + 0.02 * n1 * sg, q); dz = lerp(dz, 0.47 + 0.05 * outside * s, q); }   // seen from his own eyes: gloves up in front
 
     // Wrap the arms toward the direction of travel through a spin.
     const armYaw = 0.54 * spin + 0.12 * chestYaw;
@@ -5307,6 +5317,7 @@ function spawnAt(z, speed) {
   R.flow = 0; R.flowSide = 0; R.flowGap = 9; R.set = 0; R.brk = 0; R.skid = 0; R.lastG = null; R.stop = 0; R.stopW = 0; R.stopT = 0; R.stopOk = false; R.stopHeld = false;
   skier.body.skiL.visible = skier.body.skiR.visible = true;
   trackLast[0] = trackLast[1] = null;
+  crowdClear(16); CROWD.grace = 1.2;
 }
 function heldGrab() {   // E mute · Q japan · D safety · A tail - the ones you've unlocked
   const k = IN.gMute ? 'mute' : IN.gJapan ? 'japan' : IN.gSafety ? 'safety' : IN.gTail ? 'tail' : PAD.grab; if (!k) return null;
@@ -6743,14 +6754,56 @@ const CMX = { w: 0, s: 1, p: new V3(), q: new THREE.Quaternion(), f: 60 }, _be =
 function camMix(sec) { CMX.p.copy(camera.position); CMX.q.copy(camera.quaternion); CMX.f = camera.fov; CMX.w = 1; CMX.s = sec; }
 BIA.fov = 8.6;
 function biaCamera(dt) {
-  const p = renderPos, b = biBank(BIR[BIA.r], BIA.lane[BIA.r]), eye = BIA.st === 'aim' || BIA.st === 'up' && BIA.t > 0.42; if (BIA.st === 'up' && eye && !BIA.in) { BIA.in = 1; camMix(0.5); } if (!eye) BIA.in = 0;
+  const p = renderPos, b = biBank(BIR[BIA.r], BIA.lane[BIA.r]), own = FP.on && BIA.st !== 'go', eye = BIA.st === 'aim' || BIA.st === 'up' && (own || BIA.t > 0.42); if (BIA.st === 'up' && eye && !BIA.in) { BIA.in = 1; camMix(0.5); } if (!eye) BIA.in = 0;
   if (eye) {
     camera.position.copy(p).add(_be.set(0.12, 1.55, 0.06)); _bl.copy(b); const go = BIA.st === 'aim' ? 1 : 0; _bl.y += BIA.ay + BIA.sy + BIA.kick * 0.42; _bl.z += BIA.ax + BIA.sx + BIA.kick * BIA.kx; camera.lookAt(_bl); BIA.fov = 8.6 - 1.5 * (BIA.still || 0) * go; camera.fov = BIA.fov;
+  } else if (own || FP.on && BIA.st === 'go') { camera.position.copy(p).add(_be.set(0.12, 1.55, 0.06)); camera.lookAt(b); camera.fov = 68;
   } else { camera.position.copy(p).add(_be.set(-2.3, 1.95, -2.1)); const fl = terrainH(camera.position.x, camera.position.z, false) + 0.6; if (camera.position.y < fl) camera.position.y = fl; camera.lookAt(_bl.copy(p).add(_be.set(7, 1.0, 1.2))); camera.fov = 56; }
   camera.updateProjectionMatrix(); CAM.pos.copy(camera.position); CAM.fov = 60; CAM.view.set(1, 0, 0);
 }
+/* ============================================================== first person: the same camera, but behind his goggles. On the snow it looks down
+   the line he's riding and leans a little with him; in the air it's fixed to his body, so a spin or a flip goes round the way it would for him, and
+   once he's down his head comes back round to where he's going. A crash steps back outside. His own head isn't drawn (its shadow still is). */
+const FPKEY = 'kickerline3d_view', FP = { on: false, w: 0, q: new THREE.Quaternion(), rel: new THREE.Quaternion(), loc: new V3(), eye: new V3(), off: new V3(), corr: new V3(), dir: new V3(0, 0, 1), up: 0, t: 9, st: '', roll: 0, air: 0, cold: true, fov: 76 };
+try { FP.on = !FRESH && localStorage.getItem(FPKEY) === '1'; } catch (e) {}
+const _fpT = new THREE.Quaternion(), _fpR = new THREE.Quaternion(), _fpM = new THREE.Matrix4(), _fpA = new V3(), _fpB = new V3(), _fpO = new V3(), _fpX = new V3(1, 0, 0), _fpY = new V3(0, 1, 0), _fpZ = new V3(0, 0, 1);
+const FPFOOT = { foot: 1, sit: 1, sip: 1, down: 1, up: 1, rack: 1 };
+const fpLive = () => FP.on && CAM.mode === 'chase' && !wardOpen() && !BIA.on && (R.state === 'walk' ? !!FPFOOT[WK.mode] : R.state !== 'wipe');
+function fpShow() { $('viewVal').textContent = FP.on ? '1st person' : '3rd person'; }
+function fpSet(on) { FP.on = on; if (!FRESH) try { localStorage.setItem(FPKEY, on ? '1' : '0'); } catch (e) {} if (WK.on) WK.cp = clamp(WK.cp, -0.4, 0.5); fpShow(); }
+function fpCamera(dt, snap) {
+  const live = fpLive(), st = R.state, walk = st === 'walk', air = st === 'air', head = skier.U.uHead;
+  if (snap) { FP.w = +live; FP.cold = true; } else FP.w = clamp(FP.w + (live ? dt : -dt) / 0.5, 0, 1);
+  if (!FP.w) { head.value = -1; POSE.fp = 0; FP.cold = true; if (camera.near !== 0.25) { camera.near = 0.25; camera.updateProjectionMatrix(); } return; }
+  const B = skier.body, Q = skier.root.quaternion, cold = FP.cold; FP.cold = false;
+  // where his eyes are: worked out in his own frame, so the smoothing never lags behind a flip
+  _fpA.set(0, -0.045, 0.02).applyQuaternion(B.head.quaternion).add(B.head.position); if (cold) FP.loc.copy(_fpA); else FP.loc.lerp(_fpA, 1 - Math.exp(-dt * (walk ? 16 : 26)));
+  _fpO.copy(FP.loc).applyQuaternion(Q).add(skier.root.position).sub(renderPos); if (cold) FP.corr.set(0, 0, 0); else if (FP.st !== st) FP.corr.copy(FP.off).sub(_fpO); FP.corr.multiplyScalar(Math.exp(-dt * 9)); if (FP.corr.lengthSq() > 1) FP.corr.set(0, 0, 0); _fpO.add(FP.corr); FP.off.copy(_fpO);
+  // which way he's looking
+  const flat = Math.hypot(R.v.x, R.v.z); if (cold || FP.st !== st) { FP.t = FP.st === 'air' && !cold ? 0 : 9; } FP.t += dt;
+  if (walk) { const c = Math.cos(WK.cp); FP.dir.set(Math.sin(WK.cy) * c, -Math.sin(WK.cp), Math.cos(WK.cy) * c); FP.roll = 0; }
+  else if (!air || cold) {
+    if (R.stop > 0.02 && st === 'ride') _fpB.set(Math.sin(R.stopDir), 0, Math.cos(R.stopDir)); else if (flat < 2) _fpB.set(Math.sin(R.psi), 0, Math.cos(R.psi)); else _fpB.set(R.v.x / flat, 0, R.v.z / flat);
+    const p = R.p, s = 2.2, dy = st === 'rail' ? (flat > 2 ? R.v.y / flat : 0) : (terrainH(p.x + _fpB.x * s, p.z + _fpB.z * s, true) - terrainH(p.x - _fpB.x * s, p.z - _fpB.z * s, true)) / (2 * s); _fpB.y = clamp(dy, -0.9, 0.7) * 0.72 - 0.25;
+    if (cold) FP.dir.copy(_fpB); else FP.dir.lerp(_fpB, 1 - Math.exp(-dt * 7)); FP.roll = cold ? 0 : lerp(FP.roll, st === 'ride' ? R.lean * 0.30 * (1 - 0.7 * R.stop) : 0, 1 - Math.exp(-dt * 6));
+  }
+  if (air && FP.st !== 'air' && !cold) FP.rel.copy(Q).invert().multiply(FP.q);   // off the snow: from here the view turns with his body
+  if (air && !cold) FP.q.copy(Q).multiply(FP.rel);
+  else { _fpM.lookAt(_fpA.set(0, 0, 0), FP.dir, _up); _fpT.setFromRotationMatrix(_fpM).multiply(_fpR.setFromAxisAngle(_fpZ, FP.roll)); if (cold) { FP.q.copy(_fpT); if (air) FP.rel.copy(Q).invert().multiply(FP.q); } else FP.q.slerp(_fpT, 1 - Math.exp(-dt * (walk ? 30 : lerp(1.2, 20, sstep(0, 0.8, FP.t))))); }
+  FP.air = cold ? +air : FP.air + ((air ? 1 : 0) - FP.air) * (1 - Math.exp(-dt * 6)); FP.st = st; _fpT.copy(FP.q);
+  if (FP.air > 0.01) {   // a head finds the horizon by itself, unless he's going over
+    _fpA.set(0, 0, -1).applyQuaternion(_fpT); _fpB.set(0, 1, 0).applyQuaternion(_fpT); const u = 0.75 * FP.air * sstep(0.25, 0.75, _fpB.y) * (1 - sstep(0.75, 0.95, Math.abs(_fpA.y))); if (u > 0.001) _fpT.slerp(_fpR.setFromRotationMatrix(_fpM.lookAt(_fpB.set(0, 0, 0), _fpA, _up)), u);
+  }
+  if (!walk && (LOOK.yaw || LOOK.pitch)) {   // looking round: about straight up on the snow, about his own spine in the air. As far as a neck goes
+    _fpA.set(0, 1, 0).applyQuaternion(_fpR.copy(FP.q).invert()).lerp(_fpY, FP.air).normalize(); _fpT.multiply(_fpR.setFromAxisAngle(_fpA, clamp(wrapPi(LOOK.yaw), -1.9, 1.9))).multiply(_fpR.setFromAxisAngle(_fpX, -clamp(LOOK.pitch, -0.7, 0.8)));
+  }
+  _fpB.set(0, 0, -1).applyQuaternion(_fpT); { const y = walk ? 0 : Math.abs(clamp(wrapPi(LOOK.yaw), -1.9, 1.9)), s = Math.max(st === 'ride' ? sstep(0, 1, R.stop) : 0, sstep(0.4, 1.5, y)); FP.eye.copy(renderPos).add(_fpO).addScaledVector(_fpB, 0.075 + 0.27 * s); FP.eye.y += 0.07 * s; }   // sideways on, he leans out past his own shoulder
+  const k = sstep(0, 1, FP.w), fov = lerp(FP.fov, walk ? 70 : 80 + clamp(R.speed * 0.28, 0, 10), cold ? 1 : 1 - Math.exp(-dt * 2.5)); FP.fov = fov; camera.position.lerp(FP.eye, k); camera.quaternion.slerp(_fpT, k); camera.fov = lerp(CAM.fov, fov, k); camera.near = 0.09; camera.updateProjectionMatrix();
+  const h = Math.hypot(_fpB.x, _fpB.z); if (k > 0.5 && h > 0.25) CAM.view.set(_fpB.x / h, 0, _fpB.z / h); if (!walk) LOOK.back = Math.max(LOOK.back, 1);   // a spin shows you the hill behind: keep it built
+  POSE.fp = k; head.value = camera.position.distanceToSquared(FP.eye) < 0.36 ? B.head.userData.slot : -1;
+}
 function updateCamera(dt) {
-  if (BIA.on && !wardOpen()) biaCamera(dt); else chaseCamera(dt);
+  const snap = CAM.snap; if (BIA.on && !wardOpen()) biaCamera(dt); else chaseCamera(dt); fpCamera(dt, snap);
   if (CMX.w > 0) { CMX.w = Math.max(0, CMX.w - dt / CMX.s); const k = sstep(0, 1, CMX.w); camera.position.lerp(CMX.p, k); camera.quaternion.slerp(CMX.q, k); camera.fov = Math.exp(lerp(Math.log(camera.fov), Math.log(CMX.f), k)); camera.updateProjectionMatrix(); }
   if (BI && BIA.on) skier.root.visible = camera.position.distanceTo(_be.copy(renderPos).setY(renderPos.y + 1.5)) > 0.95;
 }
@@ -7037,7 +7090,7 @@ function tune(k, v) { if (!UP[k]) return; v = clamp(Math.round(v), k === 'flip' 
 for (const el of document.querySelectorAll('#pause .sl')) { const q = el.querySelector('input'); q.oninput = () => tune(el.dataset.sl, +q.value); q.onpointerdown = () => pauseAt(pRows().indexOf(el)); q.onchange = () => q.blur(); }
 function pauseKey(k, e) {   // arrows and Enter work here too
   if (howOn()) { if (k === 'escape' || k === 'p' || k === 'backspace' || k === 'enter') { e.preventDefault(); pauseHow(false); } return; }
-  const it = pRows(), b = it[PAD.sel] || it[0]; if (k === 'escape' || k === 'p') { e.preventDefault(); setUI('play'); } else if (k === 'arrowup' || k === 'arrowdown') { e.preventDefault(); pauseAt(PAD.sel + (k === 'arrowup' ? -1 : 1)); } else if (k === 'arrowleft' || k === 'arrowright') { e.preventDefault(); if (b.dataset.sl) tune(b.dataset.sl, lvNow(b.dataset.sl) + (k === 'arrowleft' ? -1 : 1)); } else if (k === 'enter' && !e.repeat) { e.preventDefault(); if (b.dataset.act) act(b.dataset.act); }
+  const it = pRows(), b = it[PAD.sel] || it[0]; if (k === 'escape' || k === 'p') { e.preventDefault(); setUI('play'); } else if (k === 'arrowup' || k === 'arrowdown') { e.preventDefault(); pauseAt(PAD.sel + (k === 'arrowup' ? -1 : 1)); } else if (k === 'arrowleft' || k === 'arrowright') { e.preventDefault(); if (b.dataset.sl) tune(b.dataset.sl, lvNow(b.dataset.sl) + (k === 'arrowleft' ? -1 : 1)); else if (SIDEWAYS[b.dataset.act] && !e.repeat) act(b.dataset.act, k === 'arrowleft' ? -1 : 1); } else if (k === 'enter' && !e.repeat) { e.preventDefault(); if (b.dataset.act) act(b.dataset.act); }
 }
 function toast(a, b) { $('toast').querySelector('.t1').textContent = a || ''; $('toast').querySelector('.t2').textContent = b || ''; $('toast').style.opacity = 1; toastT = 2.2; }
 function setUI(s) {
@@ -7132,12 +7185,14 @@ function applyGfx() {
   if (px) { QUAL.px = px; renderer.setPixelRatio(px); }
   const vz = { Low: 7, Medium: 10, High: 14 }[QUAL.mode]; if (vz) { QUAL.viewZ = vz; QUAL.viewX = vz > 10 ? 8 : 5; QUAL.fx = { Low: 0, Medium: 1, High: 2 }[QUAL.mode]; }
 }
-for (const b of document.querySelectorAll('.mi,#pHow button')) b.onclick = () => act(b.dataset.act);
-function act(a) {
+for (const b of document.querySelectorAll('.mi,#pHow button')) b.onclick = () => act(b.dataset.act); fpShow();
+const SIDEWAYS = { view: 1, gfx: 1, sound: 1, music: 1 };   // rows that left and right change as well
+function act(a, d = 1) {
   if ((a === 'restart' || a === 'menu') && !sure()) { pauseWarn(a); return; } pauseWarn('');
   if (a === 'resume') setUI('play');
+  else if (a === 'view') fpSet(!FP.on);
   else if (a === 'restart') toTop();
-  else if (a === 'gfx') { const i = (gfxModes.indexOf(QUAL.mode === 'auto' ? 'Auto' : QUAL.mode) + 1) % 4; QUAL.mode = i ? gfxModes[i] : 'auto'; applyGfx(); }
+  else if (a === 'gfx') { const i = (gfxModes.indexOf(QUAL.mode === 'auto' ? 'Auto' : QUAL.mode) + d + 4) % 4; QUAL.mode = i ? gfxModes[i] : 'auto'; applyGfx(); }
   else if (a === 'music') { sfx.music = !sfx.music; $('musVal').textContent = sfx.music ? 'On' : 'Off'; try { localStorage.setItem('kickerline3d_music', sfx.music ? '1' : '0'); } catch (e) {} }
   else if (a === 'sound') { sfx.on = !sfx.on; $('sndVal').textContent = sfx.on ? 'On' : 'Off'; }
   else if (a === 'menu') titleDemo(); else if (a === 'how') pauseHow(true); else if (a === 'back') pauseHow(false);
@@ -7289,7 +7344,7 @@ function pollPad(dt) {
     else if (ui === 'pause') {
       if (howOn()) { if (hit(1) || hit(0) || hit(9)) pauseHow(false); else { const v = (g.axes[1] || 0) + (dn(13) ? 1 : 0) - (dn(12) ? 1 : 0); if (Math.abs(v) > 0.3) $('pause').scrollTop += v * 900 * dt; } PAD.was = now; return; }
       const it = pRows(), y = g.axes[1] || 0, x = g.axes[0] || 0, up = dn(12) || y < -0.6 ? -1 : dn(13) || y > 0.6 ? 1 : 0, sd = up ? 0 : dn(14) || x < -0.6 ? -2 : dn(15) || x > 0.6 ? 2 : 0, d = up || sd;
-      if (d && (d !== PAD.navD || (PAD.navT -= dt) <= 0)) { PAD.navT = d !== PAD.navD ? 0.42 : 0.15; const k = it[PAD.sel]?.dataset.sl; if (up) PAD.sel = (PAD.sel + up + it.length) % it.length; else if (k) tune(k, lvNow(k) + sd / 2); if (up && PAD.on) pauseAt(PAD.sel); }
+      if (d && (d !== PAD.navD || (PAD.navT -= dt) <= 0)) { PAD.navT = d !== PAD.navD ? 0.42 : 0.15; const k = it[PAD.sel]?.dataset.sl; if (up) PAD.sel = (PAD.sel + up + it.length) % it.length; else if (k) tune(k, lvNow(k) + sd / 2); else if (d !== PAD.navD && SIDEWAYS[it[PAD.sel]?.dataset.act]) act(it[PAD.sel].dataset.act, sd / 2); if (up && PAD.on) pauseAt(PAD.sel); }
       PAD.navD = d; if (hit(0)) { if (it[PAD.sel]?.dataset.act) act(it[PAD.sel].dataset.act); } else if (hit(1) || hit(9)) setUI('play');
     }
   }
@@ -7342,7 +7397,7 @@ function walkClear(q) {   // step round whatever's standing there. false: no way
 function stepWalk(dt) {
   const p = R.p; R.prevP.copy(p); WK.t += dt; WK.actT += dt; const was = WK.t - dt, at = q => was < q && WK.t >= q, mine = WK.mode;
   if (mine === 'down') {
-    WK.v.set(0, 0, 0); if (at(0.36)) sfx.play('bind', 0.75, 1, -0.2); if (at(0.58)) sfx.play('bind', 0.75, 1.07, 0.2); if (at(0.74)) { WK.skis = 1; sfx.play('step1', 0.4); } if (at(1.02)) sfx.play('skis', 0.6, sOff()); if (WK.t > 1.3) { WK.mode = 'foot'; if (TOK.walked < 2) { TOK.walked++; tokSave(); toast('', TOUCH ? 'stick to walk · drag to look' : PAD.on ? 'left stick walk · LT run · A jump' : 'WASD walk · Shift run · Space jump · mouse look'); toastT = 4; } }
+    WK.v.set(0, 0, 0); if (at(0.36)) sfx.play('bind', 0.75, 1, -0.2); if (at(0.58)) sfx.play('bind', 0.75, 1.07, 0.2); if (at(0.74)) { WK.skis = 1; sfx.play('step1', 0.4); } if (at(1.02)) sfx.play('skis', 0.6, sOff()); if (WK.t > 1.3) { WK.mode = 'foot'; if (TOK.walked < 2) { TOK.walked++; tokSave(); toast('', TOUCH ? 'stick to walk · drag to look' : PAD.on ? 'left stick walk · RT run · A jump' : 'WASD walk · Shift run · Space jump · mouse look'); toastT = 4; } }
   } else if (mine === 'up') {
     WK.v.set(0, 0, 0); WK.yaw += wrapPi(WK.aim - WK.yaw) * (1 - Math.exp(-dt * 7)); if (at(0.12)) WK.skis = 2; if (at(0.50)) sfx.play('skis', 0.5, sOff()); if (at(0.78)) sfx.play('bind', 0.8, 0.96, -0.2); if (at(1.0)) sfx.play('bind', 0.8, 1.02, 0.2);
     if (WK.t > 1.25) { const y = WK.yaw, first = WK.first; walkReset(); if (first) dropToast(); camCut(); R.state = 'ride'; R.psi = y; R.bvOn = false; R.v.set(Math.sin(y), 0, Math.cos(y)).multiplyScalar(_LH?.top ? 4 : 0.6); { const q = snowUnder(p.x, p.z, y).n; R.v.y = -(R.v.x * q.x + R.v.z * q.z) / q.y; } Object.assign(R, { edge: 0, tuck: 0, crouch: 0, scrub: 0, lean: 0, land: 0, airT: 0, sw: false, revert: 0, sig: 0, phi: 0, wSig: 0, wPhi: 0, roll: 0, stop: 0, stopW: 0, stopT: 0, stopOk: false, flow: 0, skid: 0 }); CAM.pos.copy(camera.position); CAM.dir.set(Math.sin(WK.cy), 0, Math.cos(WK.cy)); CAM.st = ''; LOOK.rest = 9; MG.prevZ = p.z; MG.prevX = p.x; return; }
@@ -7355,7 +7410,7 @@ function stepWalk(dt) {
     const still = WK.mode === 'shop' || WK.mode === 'gear' || WK.mode === 'brief'; let f = still ? 0 : WK.f - WK.b - WK.jy, r = still ? 0 : WK.r - WK.l + WK.jx; const m = Math.min(1, Math.hypot(f, r)), pw = WK.snow ? clamp(offp(p.x, p.z), 0, 1) : 0, jog = WK.run ? 1 : 0;
     if (m > 0.05) { WK.idle = 0; const a = WK.cy + Math.atan2(-r, f); let top = m * lerp(1.75, WK.inside ? 3.1 : 4.15, jog) * (1 - 0.35 * pw); if (WK.snow) { const s = Math.sin(a), c = Math.cos(a), up = (terrainH(p.x + s * 0.6, p.z + c * 0.6, true) - terrainH(p.x - s * 0.3, p.z - c * 0.3, true)) / 0.9; top *= clamp(1.02 - 0.95 * up, 0.3, 1.12); } _wq.set(Math.sin(a) * top, 0, Math.cos(a) * top); } else { _wq.set(0, 0, 0); WK.idle += dt; }
     WK.v.lerp(_wq, 1 - Math.exp(-dt * (WK.up ? 1.5 : m > 0.05 ? 7.5 : 10))); WK.v.y = 0; const sp = Math.hypot(WK.v.x, WK.v.z);
-    if (sp > 0.22 && m > 0.05) { const d = wrapPi(Math.atan2(WK.v.x, WK.v.z) - WK.yaw), k = d * (1 - Math.exp(-dt * 10)); WK.yaw += k; WK.turn = lerp(WK.turn, k / dt, 1 - Math.exp(-dt * 8)); } else WK.turn *= Math.exp(-dt * 8);
+    const own = fpLive(); if (own || sp > 0.22 && m > 0.05) { const d = wrapPi((own ? WK.cy : Math.atan2(WK.v.x, WK.v.z)) - WK.yaw), k = d * (1 - Math.exp(-dt * 10)); WK.yaw += k; WK.turn = lerp(WK.turn, k / dt, 1 - Math.exp(-dt * 8)); } else WK.turn *= Math.exp(-dt * 8);
     // where that puts him, stepping round things and up on to things
     const go = (x, z) => { const q = WK.q.set(x, p.y, z); if (!walkClear(q)) return false; const y = walkFloor(q.x, q.z, p.y); if (y > p.y + (WK.up ? 0.12 : 0.42)) return false; WK.gy = y; p.x = q.x; p.z = q.z; return true; };
     const X = p.x, Z = p.z, vx = WK.v.x * dt, vz = WK.v.z * dt; if (!go(X + vx, Z + vz) && !go(X + vx, Z) && !go(X, Z + vz)) { WK.v.multiplyScalar(0.5); WK.gy = walkFloor(X, Z, p.y); }
@@ -7382,7 +7437,7 @@ function printAt(x, z, yaw, side) { const o = side ? 0.12 : -0.12, X = x + Math.
 function walkTurn(dx, dy) { WK.cy -= dx; WK.cp = clamp(WK.cp + dy, -0.75, 1.15); WK.rest = 0; }
 function walkCamera(dt) {
   WK.rest += dt; const sp = WK.real || 0, sit = WK.mode === 'sit', shop = WK.mode === 'shop';
-  if (WK.rest > 1.6 && WK.mode === 'foot' && sp > 0.8 && (TOUCH || PAD.on || WK.rest > 3.5)) { const d = wrapPi(WK.yaw - WK.cy); if (Math.abs(d) < 2.5) WK.cy += d * (1 - Math.exp(-dt * 0.9 * Math.min(1, sp / 3))); WK.cp += (0.12 - WK.cp) * (1 - Math.exp(-dt * 0.6)); }
+  if (!FP.on && WK.rest > 1.6 && WK.mode === 'foot' && sp > 0.8 && (TOUCH || PAD.on || WK.rest > 3.5)) { const d = wrapPi(WK.yaw - WK.cy); if (Math.abs(d) < 2.5) WK.cy += d * (1 - Math.exp(-dt * 0.9 * Math.min(1, sp / 3))); WK.cp += (0.12 - WK.cp) * (1 - Math.exp(-dt * 0.6)); }
   if (WK.mode === 'brief' && WK.h) { const h = WK.h, a = faceOf(h), [px, pz, yw, cp] = WK.line ? [7.35, -3.25, 2.70, 0.06] : [6.35, -6.55, 0.80, 0.10], [x, z] = hutXZ(h, px, pz); _wq.set(x, h.y + LGE.F + 1.62, z); des2(_wq, a + yw, cp, dt, WK.line ? 52 : 58); return; }
   if (shop && WK.h && WK.bar) { const [x, z] = hutXZ(WK.h, 8.22, -0.35), a = faceOf(WK.h); _wq.set(x, WK.h.y + 0.9 + 1.74, z); des2(_wq, a + Math.PI / 2 - 0.22, 0.05, dt, 62); return; }
   if (shop && WK.h) { const [x, z] = hutXZ(WK.h, LGE.till[0] - 0.05, LGE.till[1] + 3.35), a = faceOf(WK.h); _wq.set(x, WK.h.y + 0.9 + 1.75, z); des2(_wq, a + Math.PI - 0.10, -0.06, dt, 54); return; }
@@ -7560,6 +7615,197 @@ function npcStep(dt) {
     const s0 = skier, p0 = POSE; skier = q.sk; POSE = q.pose; try { poseSkier(A, clock); } finally { skier = s0; POSE = p0; } roomOn(q.sk, h, n.lx, n.lz, dt, true);
   });
 }
+/* ============================================================== other people on the hill (Kicker Line). They ski down like people do: linked turns at their own
+   speed, round the jumps and the rails, past each other, stopping at the side for a breather. How many there are depends on where you are: busy on
+   the green runs and round the lodges, fewer on the blues and in the park, hardly anyone on a black, and nobody on a double black. They see you
+   coming and move over. They're as solid as a tree, though: ski into one at speed and you both go down. */
+const CROWD = { most: TOUCH ? 7 : 20, pool: [], list: [], t: 0, made: 0, fresh: true, on: true, lx: 0, lz: -1e9, world: null, grace: 0, landT: 9, hits: 0 };
+const CWK = {   // speed, how wide the turns swing (m), how long one takes (s), how low he rides, how much the skis slip, how often a jump looks tempting
+  learner: { v: [4.6, 6.4], amp: [4.5, 7.5], per: [7.5, 10], low: 0.10, skid: 0.35, send: 0, plow: 1 },
+  easy: { v: [7.4, 9.6], amp: [3.2, 5.6], per: [5, 6.8], low: 0.08, skid: 0.22, send: 0, plow: 0 },
+  cruiser: { v: [9.8, 12.6], amp: [2.6, 4.8], per: [3.9, 5.2], low: 0.12, skid: 0.08, send: 0.18, plow: 0 },
+  carver: { v: [12.6, 15.8], amp: [2.2, 3.8], per: [2.9, 3.9], low: 0.20, skid: 0.02, send: 0.45, plow: 0 },
+};
+const crowdBusy = e => e.type === 'main' ? 1 : e.type === 'groom' ? (e.lv < 1 ? 0.85 : 0.42) : e.type === 'park' ? 0.36 : e.type === 'back' && e.lv < 2 && !e.far ? 0.09 : 0;   // the signs' own ratings: green, blue, orange, black. Double black, the slalom, the pipe and the little ways through the woods: just you
+const crowdLone = e => !!e && e.type === 'back' && (e.lv > 1 || !!e.far);
+const cwNext = (n, z) => { if (z <= n.e.z1) return n.e; if (!n.nx) n.nx = crowdWay(n); return n.nx || n.e; };
+const cwX = (n, z) => z <= 0 ? 0 : bcAt(cwNext(n, z), 'x', z), cwW = (n, z) => z <= 0 ? 13 : bcAt(cwNext(n, z), 'w', z);
+function crowdWay(n) {   // which way at the intersection: mostly where most people go, and what suits him
+  bcTo(n.e.z1 + 5); const o = n.e.B.out, w = o.map(e => crowdBusy(e) * (n.kind === 'learner' && (e.lv > 0 && e.type !== 'main' || e.type === 'park') ? 0 : e.type === 'back' && n.kind !== 'carver' ? 0 : 1)); let r = Math.random() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < o.length; i++) if (w[i] > 0 && (r -= w[i]) <= 0) return o[i]; return o.find(e => e.type === 'main') || o[0];
+}
+function crowdWalls(e) {   // what he has to go round on this trail: { a, b: from where to where down it, l, r: from where to where across it }
+  if (e.cw) return e.cw; const L = e.cw = [], S = BCL.find(q => q.lines.includes(e));
+  for (const f of e.feats) {
+    if (f.type === 'kick') L.push({ f, a: f.z0 - 12, b: f.z0 + f.len - 4, l: () => f.x - f.landHW - 0.8, r: () => f.x + f.landHW + 0.8 });
+    else if (f.type === 'rail') L.push({ a: (f.ramp ? f.ramp.z0 : f.z0) - 3, b: f.z0 + f.len + 1.5, l: z => (z < f.z0 ? f.x : railX(f, z)) - 2, r: z => (z < f.z0 ? f.x : railX(f, z)) + 2 });
+    else if (f.type === 'table') L.push({ a: f.z0 - 3, b: f.z0 + f.len + 1, l: () => f.x - f.hw - 1.4, r: () => f.x + f.hw + 1.4 });
+    else if (f.type === 'quarter') L.push({ a: f.z0 - 3, b: f.z0 + f.len + 2, l: () => f.side < 0 ? -1e6 : f.xi - 1.5, r: () => f.side < 0 ? f.xi + 1.5 : 1e6 });
+    else if (f.type === 'lip' || f.type === 'drop' || f.type === 'pillow') { const w = (f.hw || 4) + 0.5; L.push({ soft: f.type === 'lip' ? 0.35 : 1, a: f.z0, b: f.z0 + f.len * 0.7, l: () => f.x - w, r: () => f.x + w }); }
+  }
+  if (S) for (const h of headsOf(S)) if (h.z > e.z0 - 2 && h.z < e.z1 + 2) for (const q of [-1, 1]) L.push({ a: h.z - 2.5, b: h.z + 1.5, l: () => h.x + q * h.hw - 1.3, r: () => h.x + q * h.hw + 1.3 });   // the posts of the trailhead arches
+  return L;
+}
+function crowdLite(g) {   // the same figure with far fewer corners, for further off: neighbouring points on one bone are taken as one
+  if (g.userData.lite) return g.userData.lite; const P = g.attributes.position.array, B = g.attributes.skinIndex ? g.attributes.skinIndex.array : null, X = g.index.array, n = P.length / 3;
+  return g.userData.lite = [0.021, 0.05].map(c => { const seen = new Map(), to = new Uint32Array(n), ix = []; for (let i = 0; i < n; i++) { const k = ((((B ? B[i * 4] : 0) * 512 + Math.round(P[i * 3] / c) + 256) * 512) + Math.round(P[i * 3 + 1] / c) + 256) * 512 + Math.round(P[i * 3 + 2] / c) + 256, s = seen.get(k); if (s === undefined) { seen.set(k, i); to[i] = i; } else to[i] = s; }
+    for (let i = 0; i < X.length; i += 3) { const a = to[X[i]], b = to[X[i + 1]], d = to[X[i + 2]]; if (a !== b && b !== d && a !== d) ix.push(a, b, d); } const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(ix); q.boundingSphere = g.boundingSphere; return q; });
+}
+let cwShadeM = null;
+function crowdShade() {   // a soft patch of shade under the ones too far off for a real shadow
+  if (!cwShadeM) { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'), q = g.createRadialGradient(16, 16, 1, 16, 16, 15); q.addColorStop(0, 'rgba(24,44,84,.55)'); q.addColorStop(1, 'rgba(24,44,84,0)'); g.fillStyle = q; g.fillRect(0, 0, 32, 32); cwShadeM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), cwShadeM); m.visible = false; m.renderOrder = 1; scene.add(m); return m;
+}
+function crowdMake(i) {
+  const Q = rng(4100 + i * 53), r = n => Math.floor(Q() * n), a = LOOKS[(i * 5 + 1) % 9][1], b = LOOKS[r(9)][1], c = LOOKS[r(9)][1], kid = !TOUCH && i % 5 === 3, k = [0.95 + 0.09 * Q(), 0.70][+kid];   // (9: the plainer half of the looks)
+  const sk = makeSkier({ ...a, p1: b.p1, p2: b.p2, ppat: 0, jpat: Q() < 0.45 ? 0 : a.jpat, hat: kid || Q() < 0.8 ? 0 : 1, h1: c.h1, s1: c.s1, s2: c.s2, s3: c.s3, spat: c.spat, neck: b.neck, lens: b.lens, slen: 1, stip: 0, top: 0, jcut: 0, jfit: 1, pfit: 1, skin: SKINS[r(SKINS.length)], hair: ['#2a1c14', '#5a3a22', '#171310', '#a87b46', '#7a2f1a'][r(5)] }, 512);
+  sk.root.visible = false; scene.add(sk.root); const S = sk.body.sides.map(s => s.skiM); sk.lod = [[sk.mesh.geometry, ...S.map(m => m.geometry)], ...[0, 1].map(q => [crowdLite(sk.mesh.geometry)[q], ...S.map(m => crowdLite(m.geometry)[q])])];
+  return { sk, kid, k, shade: crowdShade(), pose: makePose(), n: null, A: { ...skierInput, grab: null, vary: Q(), rest: 0, plow: 0 } };
+}
+const cwR = (a, b) => a + (b - a) * Math.random(), cwN = new V3(), cwV = new V3(), cwQ = new THREE.Quaternion();
+function cwHid(x, z) {   // behind a rise, from where the camera is?
+  const c = camera.position, y = terrainH(x, z, false) + 1.9; for (let k = 0.12; k < 0.97; k += 0.07) if (terrainH(lerp(c.x, x, k), lerp(c.z, z, k), false) > lerp(c.y, y, k) + 0.1) return true; return false;
+}
+function cwSeen(x, z) { const dx = x - camera.position.x, dz = z - camera.position.z, d = Math.hypot(dx, dz) || 1; return d < 30 || d < 330 && (dx * CAM.view.x + dz * CAM.view.z) / d > 0.45; }
+function crowdFree(n) { n.q.sk.root.visible = n.q.shade.visible = false; n.q.n = null; const i = CROWD.list.indexOf(n); if (i >= 0) CROWD.list.splice(i, 1); for (const m of CROWD.list) { if (m.pal === n) m.pal = null; if (m.lead === n) crowdLoose(m); } }
+function crowdLoose(m) { m.lead = null; m.pal = null; m.b = m.goal = clamp(m.x - cwX(m, m.z), -8, 8); m.amp = 0; }
+function crowdPut(e, z, o = {}) {   // one more person, on trail e
+  const q = CROWD.pool.find(p => !p.n && p.kid === !!o.kid); if (!q) return null; const green = e.type === 'main' || e.lv < 1, r = Math.random();
+  const kind = o.kind || (e.type === 'back' ? 'carver' : e.type === 'park' ? r < 0.4 ? 'cruiser' : 'carver' : green ? r < 0.17 ? 'learner' : r < 0.52 ? 'easy' : r < 0.84 ? 'cruiser' : 'carver' : r < 0.2 ? 'easy' : r < 0.65 ? 'cruiser' : 'carver'), K = CWK[kind];
+  const n = { q, e, nx: null, kind, K, z, x: 0, y: 0, vy: 0, vb: cwR(...K.v), v: 0, a0: cwR(...K.amp), p0: cwR(...K.per), amp: 0, per: 5, ph: Math.random() * TAU, lane: cwR(-0.75, 0.75), laneT: cwR(8, 22), b: 0, goal: 0, bv: 0, yr: 0, lean: 0, psi: 0, t: Math.random() * 0.12, mode: 'ride', wait: 0, off: 0, air: 0, land: 0, brake: 99, hurry: 0, calm: 0, down: 0, trail: null, gone: 0, nrm: new V3(0, 1, 0), roll: 0, spin: 0, age: 0, tl: null, up: CROWD.fresh ? 1 : 0, ...o };
+  n.per = n.p0; n.v = n.vb * 0.9; const w = cwW(n, z); n.b = n.goal = n.lane * Math.max(1, w - 4); n.x = cwX(n, z) + n.b; n.y = terrainH(n.x, z, true); n.psi = Math.atan2(cwX(n, z + 2) - cwX(n, z - 2), 4); n.vy = (terrainH(n.x + Math.sin(n.psi) * 0.5, z + Math.cos(n.psi) * 0.5, true) - n.y) * 2 * n.v; q.n = n; q.pose.lastTime = NaN; CROWD.list.push(n); return n;
+}
+function crowdOpen(e, z, b, room = 8) {   // could somebody be there: clear of the jumps and of everybody else?
+  const x = (z <= 0 ? 0 : bcAt(e, 'x', z)) + b; if (Math.hypot(x - R.p.x, z - R.p.z) < 22) return false; for (const w of crowdWalls(e)) if (z > w.a - 6 && z < w.b + 6 && x > w.l(z) - 1 && x < w.r(z) + 1) return false;
+  for (const m of CROWD.list) if (Math.hypot(m.x - x, m.z - z) < room) return false; return true;
+}
+function crowdSide(n, z) { return Math.max(1, cwW(n, z) - 1.9); }
+function crowdArrive(e, z) {   // one person, two friends, a few standing about, or a ski school in a string behind the instructor
+  const C = CROWD, r = Math.random(), free = C.pool.filter(p => !p.n && !p.kid).length, kids = C.pool.filter(p => !p.n && p.kid).length, w = z <= 0 ? 13 : bcAt(e, 'w', z), green = e.type === 'main' || e.lv < 1;
+  if (green && kids > 1 && r < 0.13 && z > 10 && !C.list.some(m => m.trail) && crowdOpen(e, z, 0, 6)) { const l = crowdPut(e, z, { kind: 'learner', vb: cwR(5.2, 6.2), lane: cwR(0.45, 0.8) * (Math.random() < 0.5 ? -1 : 1), a0: cwR(2.6, 4), laneT: 1e9, trail: [], s: 0, teach: 1 }); if (l) for (let i = 1; i <= kids; i++) { const c = crowdPut(e, z - 2.6 * i, { kid: 1, kind: 'learner', lead: l, gap: 2.7 * i }); if (c) c.x = l.x; } return; }
+  if (r < 0.27 && e.type !== 'back') {   // a breather at the side, alone or in company
+    const s = Math.random() < 0.5 ? -1 : 1, b = s * Math.max(2, w - 1.7); if (!crowdOpen(e, z, b, 5)) return; const t = cwR(12, 45), n = crowdPut(e, z, { mode: 'rest', wait: t, lane: s * 0.7 }); if (!n) return; crowdStand(n, b, -s);
+    for (let i = 1, m = free > 4 ? Math.floor(Math.random() * 2.6) : 0; i <= m; i++) { const f = crowdPut(e, z + i * cwR(1.7, 2.3), { mode: 'rest', wait: t + cwR(-1.5, 3), lane: s * 0.7, pal: n }); if (f) crowdStand(f, b - s * cwR(0, 0.9), i === 1 ? -s : s); } return;
+  }
+  const spot = z => { for (let t = 0; t < 9; t++) { const l = cwR(-0.9, 0.9); if (crowdOpen(e, z, l * Math.max(1, w - 4), 5)) return l; } return null; }, lane = spot(z), n = lane === null ? null : crowdPut(e, z, { lane });
+  if (n && r > 0.72 && free > 2) { const z2 = z - cwR(7, 12), l = spot(z2); if (l !== null) crowdPut(e, z2, { kind: n.kind, vb: n.vb * cwR(0.97, 1.06), pal: n, lane: l }); }
+}
+function crowdStand(n, b, side) { n.b = n.goal = b; n.x = cwX(n, n.z) + b; n.y = terrainH(n.x, n.z, true); n.v = 0; n.amp = 0; const g = ground(n.x, n.z); n.psi = Math.atan2(g.n.x, g.n.z) + side * 1.42; n.nrm.copy(g.n); }
+function crowdFill(dt) {   // who's needed where. Looked at a few times a second
+  const C = CROWD, px = R.p.x, pz = R.p.z, slow = R.speed < 7, back = slow ? 165 : 95, mine = lineOf(px, pz), lone = crowdLone(mine) && pz < mine.z1 - 25, clear = 230;
+  for (let i = C.list.length - 1; i >= 0; i--) { const n = C.list[i]; if (!n || n.lead) continue; const d = n.z - pz; if (d < -back && !(d > -260 && cwSeen(n.x, n.z)) || d > 380 || Math.abs(n.x - px) > 330 || lone && Math.hypot(n.x - px, d) < clear && (!cwSeen(n.x, n.z) || cwHid(n.x, n.z))) { for (const m of C.list.filter(m => m.lead === n)) crowdFree(m); crowdFree(n); } }
+  if (C.pool.length < C.most) { if (clock > 1.2 && (C.t2 = (C.t2 || 0) + 1) % 2) C.pool.push(crowdMake(C.pool.length)); if (C.fresh && C.pool.length < 5) return; }
+  const za = pz - 60, zb = pz + 285, want = []; let sum = 0;
+  for (const S of BCL) { if (S.zb < za || S.za > zb) continue; for (const e of S.lines) { const k = crowdBusy(e); if (!k || e.z1 < za || e.z0 > zb) continue; let m = 0;
+    for (let z = Math.max(e.z0, za); z < Math.min(e.z1, zb); z += 20) { const x = bcAt(e, 'x', z), d = Math.hypot(x - px, z - pz); if (lone && d < clear + 20) continue; let c = k * clamp(1 + 0.8 * vnoise(z / 150, e.i * 3.7 + S.n * 11, 881), 0.4, 1.7);
+      for (const h of S.huts) if (h.type === 'lodge' && Math.abs(h.zc - z) < 90) c *= 1.35; if (e.z1 - z < 70 || z - e.z0 < 60) c *= 1.2; m += c * 20 * (e === mine ? 1 : 1 - 0.88 * sstep(35, 170, Math.abs(x - px))); }
+    m *= TOUCH ? 0.020 : 0.046; sum += m; want.push([e, m, S]); } }
+  const cap = C.most / Math.max(C.most, sum + 1); let best = null, gap = 0.55; for (const w of want) { const have = C.list.filter(n => n.e === w[0]).length, g = w[1] * cap - have; if (g > gap) { gap = g; best = w; } }
+  if (!best) { if (C.pool.length >= C.most) C.fresh = false; return; } const [e] = best;
+  for (let t = 0; t < 12; t++) {
+    const behind = !C.fresh && Math.random() < (slow ? 0.75 : 0.12), z = C.fresh ? pz + cwR(-50, 290) : behind ? pz - cwR(75, 150) : pz + cwR(115, 300), zz = Math.max(z, -30); if (zz < e.z0 - (e.z0 < 1 ? 31 : 0) || zz > e.z1 - 4) continue; const w = zz <= 0 ? 13 : bcAt(e, 'w', zz), x = zz <= 0 ? 0 : bcAt(e, 'x', zz);
+    if (!C.fresh && Math.hypot(x - camera.position.x, zz - camera.position.z) < 235 && cwSeen(x, zz) && !cwHid(x, zz) || lone && Math.hypot(x - px, zz - pz) < clear + 20 || !crowdOpen(e, zz, 0, 9) && !crowdOpen(e, zz, w * 0.6, 9) && !crowdOpen(e, zz, -w * 0.6, 9)) continue; crowdArrive(e, zz); break;
+  }
+}
+const cwU = (n, t) => { const T = Math.abs(n.goal - n.b) / 3 + 0.3; return n.b + (n.goal - n.b) * Math.min(1, t / T) + n.amp * Math.sin(n.ph + TAU / n.per * t); };   // where across the trail he'll be in t seconds
+function crowdThink(n) {   // looks four seconds ahead and picks the clearest way through
+  const C = CROWD, L = cwNext(n, n.z), walls = crowdWalls(L), wn = n.nx && n.nx !== L ? crowdWalls(n.nx) : null, W0 = crowdSide(n, n.z), near = [];
+  if (R.state !== 'rail' && Math.abs(R.p.z - n.z) < 95 && Math.abs(R.p.x - n.x) < 45) near.push({ x: R.p.x, z: R.p.z, vx: R.v.x, vz: R.v.z, r: 3.1, w: 3.2, you: 1 });
+  for (const m of C.list) if (m !== n && m.lead !== n && Math.abs(m.z - n.z) < 50 && Math.abs(m.x - n.x) < 34) near.push({ x: m.x, z: m.z, vx: Math.sin(m.psi) * m.v, vz: Math.cos(m.psi) * m.v, r: m.lead || m.trail ? 2.9 : m.mode === 'rest' || m.down ? 2 : 1.9, w: m.lead ? 1.7 : 1, m: m.e === n.e && m.mode === 'ride' && !m.lead ? m : null });
+  const V = Math.max(3, n.v * 0.93), pref = clamp(n.lane * (W0 - 1.5), -W0, W0), T = Math.abs; let best = 1e9, pick = n.goal, hit = null, bare = 1e9; const base = n.goal;
+  const gaps = [], zg = walls.filter(w => !w.soft && w.b > n.z && w.a < n.z + 75 && w.f !== n.jump).slice(0, 5); for (const w of zg) { const z = Math.max(w.a + 14, n.z), X = cwX(n, z), l = w.l(z) - X, r = w.r(z) - X; for (const g of [l - 0.4, r + 0.4]) if (T(g) < W0) gaps.push(g); for (const q of zg) if (q !== w && T(q.a - w.a) < 25) { const g = q.l(z) - X; if (T(g - r) < 3.4) gaps.push((g + r) / 2); } }
+  for (let i = -7; i <= 8 + gaps.length; i++) { const c = i === 8 ? base : i > 8 ? gaps[i - 9] : i / 7 * W0; let cost = 0.09 * T(c - pref) + 0.07 * T(c - n.b) + (i === 8 ? -0.12 : 0), first = null; n.goal = c;
+    for (let t = 0.25; t < 4.2; t += t < 1.6 ? 0.25 : 0.5) { const z = n.z + V * t, u = cwU(n, t), X = cwX(n, z), x = X + u, W = crowdSide(n, z); if (T(u) > W) cost += 0.5 * (T(u) - W);
+      for (const q of [walls, wn]) if (q) for (const w of q) if (z > w.a && z < w.b && w.f !== n.jump) { const l = w.l(z), r = w.r(z); if (x > l && x < r) cost += (w.soft || 2.6) * (0.35 + Math.min(1, Math.min(x - l, r - x) / 3)) / (1 + 0.35 * t); }
+      if (L.type === 'back') { const I = Math.floor(x / TC), J = Math.floor(z / TC); for (let j = J - 1; j <= J + 1; j++) for (let k = I - 1; k <= I + 1; k++) { const a = treeAt(k, j); if (a && T(a.x - x) < 1.9 && T(a.z - z) < 2.5) cost += 3 / (1 + 0.3 * t); } }
+      for (const a of near) { const az = a.z + a.vz * t, ax = a.m ? cwX(a.m, az) + cwU(a.m, t) : a.x + a.vx * Math.min(t, a.you ? 1.1 : 0.8), d = Math.hypot((az - z) / 1.7, ax - x); if (d < a.r) { const p = 1 - d / a.r; cost += a.w * p * (2.4 + 2 * p) / (1 + 0.4 * t); if (p > 0.35 && !first && a.z > n.z) first = { a, t }; } } }
+    for (let t = 4.7; t < 8; t += 1.1) { const z = n.z + V * t, x = cwX(n, z) + c; for (const q of [walls, wn]) if (q) for (const w of q) if (!w.soft && z > w.a && z < w.b && w.f !== n.jump) { const l = w.l(z), r = w.r(z); if (x > l && x < r) cost += 0.9 * (0.35 + Math.min(1, Math.min(x - l, r - x) / 3)); } }
+    if (cost < best) { best = cost; pick = c; hit = first; } if (i === 8) bare = cost; }
+  n.goal = bare < best + 0.15 ? base : pick; n.calm = bare > 0.9 ? Math.min(1, n.calm + 0.3) : Math.max(0, n.calm - 0.07); n.brake = hit ? Math.max(1.5, Math.hypot(hit.a.vx, hit.a.vz) * (hit.t < 1.2 ? 0.75 : 0.95)) : 99;
+  { let room = 99; for (let t = 0.3; t < 3.4; t += 0.45) { const z = n.z + V * t, x = cwX(n, z) + n.goal; for (const q of [walls, wn]) if (q) for (const w of q) if (!w.soft && z > w.a - 4 && z < w.b && w.f !== n.jump) { const l = w.l(z), r = w.r(z); room = Math.min(room, x < l ? l - x : x > r ? x - r : 0); } } n.room = room; n.tight = room <= 0.4; }
+  n.hurry = 0; for (const a of near) if (a.you) { const dx = a.x - n.x, dz = a.z - n.z, wx = a.vx - Math.sin(n.psi) * n.v, wz = a.vz - Math.cos(n.psi) * n.v, v2 = wx * wx + wz * wz || 1, t = -(dx * wx + dz * wz) / v2, mx = dx + wx * t; if (t > 0 && t < 2.5 && Math.hypot(mx, dz + wz * t) < 2.8) { n.hurry = 1; n.calm = 1; const s = T(mx) > 0.25 ? -Math.sign(mx) : n.b > 0 ? -1 : 1, u = n.x - cwX(n, n.z), g = u + s * 3.4; n.goal = clamp(T(g) > W0 + 0.3 ? u - s * 3.4 : g, -W0, W0); } }   // you're coming straight at him: out of the way, now
+  if (n.K.send && !n.jump && !n.pal && n.mode === 'ride') for (const w of walls) if (w.f && w.f !== n.no && w.f.z0 - n.z > 30 && w.f.z0 - n.z < 62) {   // a jump on the way: some can't resist
+    const f = w.f; n.no = f; if (!f.distance && f.size < 0.72 && Math.random() < n.K.send * (L.type === 'park' ? 1.7 : 1) && !(R.p.z > n.z - 60 && R.p.z < f.z0 + 90 && lineOf(R.p.x, R.p.z) === L) && !C.list.some(m => m.jump === f)) n.jump = f; }
+}
+function crowdRide(n, dt) {   // the skiing itself
+  const K = n.K, C = CROWD, X0 = cwX(n, n.z), tilt = Math.max(0, n.nrm.z / Math.max(0.3, n.nrm.y)); n.age += dt;
+  if ((n.laneT -= dt) < 0) { n.laneT = cwR(9, 24); n.lane = cwR(-0.85, 0.85); if (Math.random() < 0.16 && !n.pal && !n.trail && n.e.type !== 'back' && n.z > 30 && !n.jump && !crowdWalls(n.e).some(w => !w.soft && w.b > n.z - 5 && w.a < n.z + 75)) { n.mode = 'pull'; n.side = n.b > 0 ? 1 : -1; } }
+  if ((n.t -= dt) < 0) { n.t = 0.11 + 0.05 * Math.random(); crowdThink(n); }
+  const w = TAU / n.per, was = Math.sin(n.ph), W = crowdSide(n, n.z), f = n.jump; n.ph = (n.ph + w * dt) % TAU;
+  if ((Math.sin(n.ph) > 0) !== (was > 0)) { n.per = clamp(n.p0 * cwR(0.86, 1.18), 2.6, 11); n.a1 = n.a0 * (Math.random() < 0.13 && !K.plow ? 0.25 : cwR(0.72, 1.2)); }   // no two turns the same, and now and then he just lets them run
+  let amp = Math.min(n.a1 ?? n.a0, Math.max(0.4, W - Math.abs(n.goal) + 0.4), 0.80 * n.v / w, Math.max(0.5, n.room ?? 9)) * (1 - 0.72 * n.calm), vt = n.vb * clamp(0.52 + 1.9 * tilt, 0.55, 1.18), gain = 2.4;
+  { const q = 6 + n.v * 1.1, bend = Math.abs(cwX(n, n.z + q + 9) - 2 * cwX(n, n.z + q) + cwX(n, n.z + q - 9)) / 81; vt = Math.min(vt, Math.sqrt((K.plow ? 2.2 : 4.6) / (bend + 0.008))); }
+  if (n.tight && !f) vt = Math.min(vt, 7.5); if (n.pal) vt += clamp((n.pal.z - 5 - n.z) * 0.22, -2.5, 3); if (n.mode === 'pull') { n.goal = n.side * Math.max(2, W); amp *= 0.3; const d = Math.abs(n.x - X0 - n.goal); vt = d < 2.2 ? 0 : Math.min(vt, 3 + d); }
+  if (f) { if (!n.off && n.z > f.z0 + f.Lr + 8 || Math.abs(n.x - f.x) > 2.2 && n.z > f.z0 - 7) n.jump = null; else { n.goal = f.x - cwX(n, n.z); n.calm = 1; amp = 0; vt = kickSpeed(f.size) / 1.03; gain = 5; } }
+  vt = Math.min(vt, n.brake); const acc = f ? clamp((vt * vt - n.v * n.v) / (2 * Math.max(4, f.z0 + f.Lr - n.z)), 3, 14) : vt < n.v ? n.mode === 'pull' ? 4.5 : n.brake < 90 ? 4.2 : 1.8 : 1.7; if (!n.off || f && n.z < f.z0 + f.Lr) n.v += clamp(vt - n.v, -acc * dt, acc * dt);
+  n.amp += clamp(amp - n.amp, -5 * dt, 1.7 * dt); const most = f ? 4.5 : n.hurry ? 6 : Math.min(n.tight ? 4 : 2.6, 0.3 * n.v + 0.4), bw = clamp((n.goal - n.b) * (n.hurry ? 3.4 : f ? 2 : 0.9), -most, most); n.bv += clamp(bw - n.bv, -(n.hurry ? 16 : 3.2) * dt, (n.hurry ? 16 : 3.2) * dt); n.b += n.bv * dt;
+  const vz = n.v * Math.cos(n.psi), dX = (cwX(n, n.z + 2) - cwX(n, n.z - 1)) / 3, lat = dX * vz + n.bv + n.amp * w * Math.cos(n.ph) + gain * (X0 + n.b + n.amp * Math.sin(n.ph) - n.x), want = Math.asin(clamp(lat / Math.max(2.5, n.v), -0.86, 0.86)), yr0 = n.off ? 0 : clamp(wrapPi(want - n.psi) * 6.5, -2.3, 2.3);
+  n.yr += (yr0 - n.yr) * (1 - Math.exp(-dt * 11)); n.psi += n.yr * dt; if (n.mode === 'pull' && n.v < 0.4) { n.mode = 'rest'; n.wait = cwR(7, 22); n.rs = -n.side; n.rest0 = 1; }
+  n.x += Math.sin(n.psi) * n.v * dt; n.z += Math.cos(n.psi) * n.v * dt; if (n.off) { n.amp = 0; n.b = n.goal = n.x - cwX(n, n.z); n.bv = 0; } if (n.z > n.e.z1) { const e = cwNext(n, n.z), u = n.x - bcAt(e, 'x', n.z); n.e = e; n.nx = null; n.no = null; n.b = clamp(u - n.amp * Math.sin(n.ph), -30, 30); }
+  if (n.trail) { n.s += n.v * dt; const T = n.trail, l = T[T.length - 1]; if (!l || n.s - l.s > 0.3) { T.push({ s: n.s, x: n.x, z: n.z, psi: n.psi, yr: n.yr }); if (T.length > 90) T.shift(); } }
+}
+function crowdFollow(n, dt) {   // in the string: exactly where the instructor went, a few metres behind
+  const l = n.lead, T = l.trail; if (!CROWD.list.includes(l) || l.down) return crowdLoose(n); const s = l.s - n.gap; if (!T.length || s <= T[0].s) { n.v = 0; return; } let i = T.length - 1; while (i > 0 && T[i].s > s) i--; const a = T[i], b = T[i + 1] || { ...a, s: a.s + 0.3, x: l.x, z: l.z, psi: l.psi, yr: l.yr }, k = clamp((s - a.s) / Math.max(0.01, b.s - a.s), 0, 1), x = lerp(a.x, b.x, k), z = lerp(a.z, b.z, k), r = 1 - Math.exp(-dt * 9);
+  n.v = lerp(n.v, l.v, r); n.psi += wrapPi(a.psi + wrapPi(b.psi - a.psi) * k - n.psi) * r; n.yr = lerp(a.yr, b.yr, k); 
+  { const dx = R.p.x - n.x, dz = R.p.z - n.z, wx = R.v.x - Math.sin(n.psi) * n.v, wz = R.v.z - Math.cos(n.psi) * n.v, t = -(dx * wx + dz * wz) / (wx * wx + wz * wz || 1), mx = dx + wx * t; if (t > 0 && t < 2.2 && Math.hypot(mx, dz + wz * t) < 2.2) { n.dodge = (Math.abs(mx) > 0.2 ? -Math.sign(mx) : x > cwX(n, z) ? 1 : -1) * 3; n.dT = 1.2; } else if ((n.dT = (n.dT || 0) - dt) < 0) n.dodge = 0; }
+  { const W = crowdSide(n, z) + 0.8, c = cwX(n, z), g = clamp(x + (n.dodge || 0), Math.min(x, c - W), Math.max(x, c + W)) - x; n.dg = (n.dg || 0) + clamp(g - (n.dg || 0), -4.2 * dt, 4.2 * dt); }
+  n.x += (x + n.dg - n.x) * r; n.z += (z - n.z) * r; n.e = l.z > l.e.z0 && n.z < l.e.z0 ? n.e : l.e; n.nx = l.nx;
+}
+function crowdDown(n, vx, vz) { n.down = 0.001; n.jump = null; n.mode = 'ride'; n.off = 0; n.v = Math.min(9, Math.hypot(vx, vz)); n.fa = Math.atan2(vx, vz); n.side = Math.random() < 0.5 ? -1 : 1; if (n.lead) crowdLoose(n); if (Math.hypot(n.x - R.p.x, n.z - R.p.z) < 90) burst(cwV.set(n.x, n.y, n.z), cwN.set(vx, 0, vz), 40, 1.8); }
+function crowdYou(n, dt, x0, z0) {   // you and him
+  const C = CROWD, s = R.state; if (s === 'wipe' || s === 'rail' || n.down || C.grace > 0 || Math.abs(R.p.y - n.y) > 1.55) return;
+  const ax = R.prevP.x - x0, az = R.prevP.z - z0, bx = R.p.x - n.x, bz = R.p.z - n.z, dx = bx - ax, dz = bz - az, far = dx * dx + dz * dz > 9, t = far ? 1 : clamp(-(ax * dx + az * dz) / (dx * dx + dz * dz || 1), 0, 1), mx = ax + dx * t, mz = az + dz * t, d = Math.hypot(mx, mz), r = 0.62; if (d > r) return;
+  const nx = d > 0.02 ? mx / d : 1, nz = d > 0.02 ? mz / d : 0, vx = R.v.x - Math.sin(n.psi) * n.v, vz = R.v.z - Math.cos(n.psi) * n.v, into = -(vx * nx + vz * nz), rel = Math.hypot(vx, vz);
+  if (s === 'walk') { n.x -= nx * (r - d); n.z -= nz * (r - d); return; }
+  if (ui === 'play' && !AUTO.on && into > 5.5 && rel > 7 && C.landT > 0.45) { C.hits++; crowdDown(n, Math.sin(n.psi) * n.v + vx * 0.45, Math.cos(n.psi) * n.v + vz * 0.45); return wipe('Ran into another skier'); }
+  if (into > 0) { R.v.x += nx * into * 0.55; R.v.z += nz * into * 0.55; R.bv.x += nx * into * 0.55; R.bv.z += nz * into * 0.55; } R.p.x += nx * Math.min(0.12, r - d); n.x -= nx * (r - d); n.z -= nz * (r - d) * 0.5; n.bv = clamp(-nx * 3, -3, 3); n.b = n.x - cwX(n, n.z) - n.amp * Math.sin(n.ph); n.calm = 1; n.wob = 1;   // a brush: both of you shuffle over
+}
+const CTN = TOUCH ? 900 : 4200, ctP = new Float32Array(CTN * 18), ctC = new Float32Array(CTN * 24), ctG = new THREE.BufferGeometry(); let ctH = 0;   // their tracks
+{ const ix = new Uint32Array(CTN * 12); for (let q = 0; q < CTN; q++) for (let j = 0; j < 2; j++) { const a = q * 6 + j, k = q * 12 + j * 6; ix[k] = a; ix[k + 1] = a + 3; ix[k + 2] = a + 1; ix[k + 3] = a + 1; ix[k + 4] = a + 3; ix[k + 5] = a + 4; } ctG.setIndex(new THREE.BufferAttribute(ix, 1)); ctG.setAttribute('position', new THREE.BufferAttribute(ctP, 3).setUsage(THREE.DynamicDrawUsage)); ctG.setAttribute('color', new THREE.BufferAttribute(ctC, 4).setUsage(THREE.DynamicDrawUsage)); const m = new THREE.Mesh(ctG, trackMat); m.frustumCulled = false; m.renderOrder = 1; scene.add(m); }
+function crowdTracks(n) {
+  if (n.off || n.down || n.v < 0.5) { n.tl = null; return; } const c = Math.cos(n.psi), s = Math.sin(n.psi), l = n.tl; if (l && Math.hypot(n.x - l.x, n.z - l.z) < 0.9) return; const cur = { x: n.x, z: n.z, e: [] }, slip = n.K.skid * Math.min(1, Math.abs(n.yr) * 1.4), hw = 0.05 + 0.16 * slip, o0 = 0.13 + 0.05 * n.K.plow;
+  for (const o of [-o0, o0]) for (const u of [-hw, 0, hw]) { const x = n.x + c * (o + u), z = n.z - s * (o + u); cur.e.push(x, terrainH(x, z, true) + (u ? 0.026 : 0.014), z); } n.tl = cur; if (!l || Math.hypot(n.x - l.x, n.z - l.z) > 4) return;
+  for (let i = 0; i < 2; i++) { const b = ctH * 6; for (let j = 0; j < 3; j++) for (let e = 0; e < 2; e++) { const v = b + e * 3 + j, src = (e ? cur : l).e, a = (i * 3 + j) * 3; ctP[v * 3] = src[a]; ctP[v * 3 + 1] = src[a + 1]; ctP[v * 3 + 2] = src[a + 2]; const m = j === 1; ctC[v * 4] = m ? 0.50 : 0.95; ctC[v * 4 + 1] = m ? 0.60 : 0.96; ctC[v * 4 + 2] = m ? 0.74 : 0.98; ctC[v * 4 + 3] = m ? 0.62 : 0; }
+    ctG.attributes.position.addUpdateRange(b * 3, 18); ctG.attributes.color.addUpdateRange(b * 4, 24); ctG.attributes.position.needsUpdate = ctG.attributes.color.needsUpdate = true; ctH = (ctH + 1) % CTN; }
+}
+function crowdClear(r = 1e9) { for (const n of [...CROWD.list]) if (CROWD.list.includes(n) && Math.hypot(n.x - R.p.x, n.z - R.p.z) < r) crowdFree(n); if (r > 1e8) CROWD.fresh = true; }
+function crowdBody(n, dt) {   // feet on the snow, or off it, and the figure put where he is
+  const q = n.q, A = q.A, r = q.sk.root, h = terrainH(n.x, n.z, true), f = n.jump, was = n.y;
+  if (n.off) { n.air += dt; n.vy -= G * dt; n.y += n.vy * dt; if (n.y <= h) { n.land = clamp((n.air - 0.2) * 0.7, 0.1, 0.8); n.y = h; n.off = 0; n.vy = 0; if (!f || n.z > f.z0 + f.Lr) n.jump = null; n.grab = null; n.psi = wrapPi(n.psi); n.spin = 0; if (n.land > 0.3) burst(cwV.set(n.x, n.y, n.z), cwN.set(Math.sin(n.psi) * n.v, 0, Math.cos(n.psi) * n.v), 16, 1); n.age0 = 0; } }
+  else { const lip = f && n.z > f.z0 + f.Lr - 0.5 && n.z < f.z0 + f.Lr + 3, k = lip ? 1 : f ? 9 : 4.2, y = n.y + n.vy * dt - 0.5 * k * G * dt * dt; n.age0 = (n.age0 ?? 9) + dt;
+    if (y > h + (lip ? 0 : 0.14) && n.v > 4 && n.age0 > 0.25) { n.off = 1; n.air = 0; n.y = Math.max(y, h); n.T = 0.4; for (let t = 0.1, Y = n.y, v = n.vy; t < 4; t += 0.05) { v -= G * 0.05; Y += v * 0.05; if (Y < terrainH(n.x + Math.sin(n.psi) * n.v * t, n.z + Math.cos(n.psi) * n.v * t, true)) { n.T = t; break; } }
+      n.grab = n.T > 1.1 && Math.random() < 0.5 ? GRABS[['safety', 'mute', 'tail'][Math.floor(Math.random() * 3)]] : null; n.turn = n.T > 1.4 && !n.grab && Math.random() < 0.3 ? Math.random() < 0.5 ? -1 : 1 : 0; q.A.vary = Math.random(); }
+    else { n.y = y > h ? Math.max(h, n.y - 2.5 * dt) : h; const v = (n.y - was) / Math.max(dt, 1e-3); n.vy = lerp(n.vy, clamp(v, -14, 14), lip ? 0 : 1 - Math.exp(-dt * (f ? 60 : 22))); } }
+  n.land = Math.max(0, n.land - dt * 1.7); n.spin = n.off && n.turn ? n.turn * TAU * sstep(0.1, 0.92, n.air / n.T) : 0;
+  const dx = n.x - camera.position.x, dz = n.z - camera.position.z, far = Math.hypot(dx, dz), show = far < 14 || far < 400 && (dx * CAM.view.x + dz * CAM.view.z) / far > 0.30;
+  r.scale.setScalar(q.k * Math.min(1, 0.02 + n.up)); n.up += dt * 1.4; r.visible = show; const sh = !TOUCH && far < 62, lod = far < 26 ? 0 : far < 85 ? 1 : 2; q.shade.visible = show && !sh && far < 190 && !n.off; if (!show) { q.pose.lastTime = NaN; return; }
+  if (n.lod !== lod || q.lod !== lod) { n.lod = q.lod = lod; q.sk.mesh.geometry = q.sk.lod[lod][0]; q.sk.body.sides.forEach((s, i) => { s.skiM.geometry = q.sk.lod[lod][i + 1]; s.skiM.castShadow = sh && lod < 2; }); } if (q.sk.mesh.castShadow !== sh) q.sk.mesh.castShadow = sh;
+  if (!n.off) { const g = 0.7, s = Math.sin(n.psi), c = Math.cos(n.psi), a = (terrainH(n.x + s * g, n.z + c * g, true) - terrainH(n.x - s * g, n.z - c * g, true)) / (2 * g), b = (terrainH(n.x + c * 0.4, n.z - s * 0.4, true) - terrainH(n.x - c * 0.4, n.z + s * 0.4, true)) / 0.8; cwN.set(-(s * a + c * b), 1, -(c * a - s * b)).normalize(); n.nrm.lerp(cwN, 1 - Math.exp(-dt * 16)).normalize(); }
+  else { const t = Math.min(4, n.T), g = 0.8, x = n.x + Math.sin(n.psi) * n.v * Math.max(0, t - n.air), z = n.z + Math.cos(n.psi) * n.v * Math.max(0, t - n.air); cwN.set(0, 1, -(terrainH(x, z + g, true) - terrainH(x, z - g, true)) / (2 * g)).normalize(); n.nrm.lerp(cwN, 1 - Math.exp(-dt * (0.8 + 3.2 * clamp(n.air / n.T, 0, 1)))).normalize(); }
+  const rest = n.mode === 'rest' || n.lead && n.v < 0.4, lat = n.yr * n.v; n.lean += ((n.off || rest ? 0 : clamp(Math.atan2(lat, G) * 0.94, -0.95, 0.95)) - n.lean) * (1 - Math.exp(-dt * 9)); const edge = n.off ? 0 : clamp(lat / 7.5, -1, 1), psi = n.psi + n.spin;
+  cwN.copy(n.nrm); _bz.set(Math.sin(psi), 0, Math.cos(psi)); _bz.addScaledVector(cwN, -_bz.dot(cwN)).normalize(); _bx.crossVectors(cwN, _bz).normalize(); _by.copy(cwN).multiplyScalar(Math.cos(n.lean)).addScaledVector(_bx, Math.sin(n.lean)).normalize(); _bx.crossVectors(_by, _bz).normalize(); _bz.crossVectors(_bx, _by).normalize(); r.quaternion.setFromRotationMatrix(_mb.makeBasis(_bx, _by, _bz)); r.position.set(n.x, n.y, n.z);
+  if (n.down) { const k = sstep(0, 0.35, n.down) * (1 - sstep(3.6, 4.6, n.down)); cwQ.setFromAxisAngle(_skZ, n.side * 1.42 * k); r.quaternion.multiply(cwQ); r.position.addScaledVector(cwN, 0.16 * k); }
+  if (q.shade.visible) { const m = q.shade; m.position.set(n.x - SUN_DIR.x * 0.7, n.y + 0.06, n.z - SUN_DIR.z * 0.7); m.quaternion.setFromUnitVectors(_up, cwN); m.scale.set(1.5, 1, 2.1); }
+  if (far > 90 && (n.sk = (n.sk || 0) + 1) % (far > 180 ? 4 : 2)) return;   // far off, the pose is worked out less often
+  A.speed = n.v; A.edge = edge; A.carve = edge; A.lean = n.lean; A.air = n.off ? 1 : 0; A.airT = n.off ? n.air : 0; A.left = n.off ? Math.max(0, n.T - n.air) : 0; A.popped = !!(n.off && n.T > 0.6); A.crouch = n.off ? 0.3 : clamp(n.K.low + 0.30 * Math.abs(edge) * Math.min(1, n.v / 14) + 0.55 * n.land + (f ? 0.35 : 0), 0, 1); A.land = n.land; A.load = 0; A.speedTuck = f && !n.off ? 0.55 : 0; A.skid = n.K.skid * Math.abs(edge); A.powder = lerp(A.powder, n.e.type === 'back' ? offp(n.x, n.z) : 0.04, 0.06);
+  A.flail = n.down > 0 && n.down < 1.5; A.spin = n.off && n.turn ? n.turn * 3 : 0; A.steez = n.kind === 'carver' ? 0.75 : n.kind === 'cruiser' ? 0.45 : rest ? 0.6 : 0.1; A.rest = rest || n.down > 1.2 ? 1 : 0; A.plow = lerp(A.plow, n.K.plow && !n.teach && !rest && !n.off ? 1 : 0, 0.1); A.grab = n.off && n.grab || (A.gw > 0.01 ? A.grab : null); A.gw = n.off && n.grab ? sstep(0.16, 0.5, n.air) * (1 - sstep(n.T - 0.6, n.T - 0.22, n.air)) : 0; A.tweak = 0.4 * A.gw; A.stop = n.mode === 'pull' && n.v < 5 ? n.side * -0.5 : 0; A.fall = Math.sin(n.psi); A.slope = Math.atan2(-_bz.y, Math.hypot(_bz.x, _bz.z));
+  const s0 = skier, p0 = POSE; skier = q.sk; POSE = q.pose; try { poseSkier(A, clock); } finally { skier = s0; POSE = p0; }
+  if (far < 60 && !n.off && !n.down && !paused) { const p = (n.K.skid * 2 + 0.25) * Math.abs(edge) * Math.min(1, n.v / 9); n.sp = (n.sp || 0) + dt * 34 * p * (Math.abs(edge) > 0.35 ? 1 : 0); while (n.sp > 1) { n.sp -= 1; const o = -Math.sign(edge), cl = Math.random() < 0.4, c = Math.cos(n.psi), s = Math.sin(n.psi), out = o * (0.6 + 2 * Math.random()); emit(n.x + c * o * 0.2 - s * 0.4, n.y + 0.1, n.z - s * o * 0.2 - c * 0.4, s * n.v * 0.2 + c * out, 0.6 + Math.random() * 1.1, c * n.v * 0.2 - s * out, 0.45 + 0.4 * Math.random(), cl ? 0.3 : 0.1, cl ? 0.16 : 0.5, cl ? 1 : 0); } }
+}
+function crowdStep(dt) {
+  const C = CROWD; if (!KL || !C.on) { if (C.list.length) crowdClear(); C.world = null; return; }
+  if (C.world !== BCL[0] || Math.hypot(R.p.x - C.lx, R.p.z - C.lz) > 60) { crowdClear(); C.world = BCL[0]; } C.lx = R.p.x; C.lz = R.p.z;
+  C.grace = Math.max(0, C.grace - dt); C.landT = R.state === 'air' ? 0 : C.landT + dt; if ((C.t -= dt) <= 0) { C.t = C.fresh ? 0.04 : 0.3; crowdFill(); }
+  const N = dt > 0.022 ? 2 : 1, h = dt / N, X0 = C.list.map(n => [n.x, n.z]), L = [...C.list];
+  for (let k = 0; k < N; k++) for (const n of L) {
+    if (n.down) { n.down += h; n.v = Math.max(0, n.v - (n.down < 0.3 ? 2 : 6) * h); n.x += Math.sin(n.fa) * n.v * h; n.z += Math.cos(n.fa) * n.v * h; n.yr = 0; if (n.down > 5.2) { n.down = 0; crowdLoose(n); n.v = 0; } }
+    else if (n.lead) crowdFollow(n, h);
+    else if (n.mode === 'rest') { n.v = 0; n.yr = 0; if (n.rest0) { const g = Math.atan2(n.nrm.x, n.nrm.z) + (n.rs || 1) * 1.42, e = wrapPi(g - n.psi); n.psi += e * (1 - Math.exp(-h * 4)); if (Math.abs(e) < 0.03) n.rest0 = 0; } if ((n.wait -= h) < 0 && !C.list.some(m => m !== n && m.mode === 'ride' && m.z < n.z + 3 && m.z > n.z - 26 && Math.abs(m.x - n.x) < 6) && !(R.p.z < n.z + 3 && R.p.z > n.z - 45 && Math.abs(R.p.x - n.x) < 9 && R.speed > 4)) { n.mode = 'ride'; n.b = n.goal = n.x - cwX(n, n.z); n.amp = 0; n.ph = n.b > 0 ? Math.PI : 0; n.lane = clamp(n.lane, -0.5, 0.5); n.laneT = 20; } }
+    else crowdRide(n, h);
+  }
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j], dz = a.z - b.z; if (dz > 1.3 || dz < -1.3) continue; const dx = a.x - b.x, d = Math.hypot(dx, dz); if (d > 1.25 || Math.abs(a.y - b.y) > 1.5) continue; const s = dx >= 0 ? 1 : -1, m = Math.min(1.25 - d, (a.lead || b.lead ? 6 : 4.5) * dt), p = a.mode === 'rest' || a.lead ? 0 : b.mode === 'rest' || b.lead ? 1 : 0.5; a.x += s * m * p; a.b += s * m * p; b.x -= s * m * (1 - p); b.b -= s * m * (1 - p); }   // never through each other
+  L.forEach((n, i) => { if (n.q.n !== n) return; crowdYou(n, dt, ...X0[i]); crowdBody(n, dt); if (Math.hypot(n.x - camera.position.x, n.z - camera.position.z) < 130) crowdTracks(n); else n.tl = null; });
+}
 function roomOn(sk, h, lx, lz, dt, snap) { const u = sk.U.uRoom, t = h && inHall(lx, lz, h) ? 1 : 0; u.value = snap ? t : u.value + (t - u.value) * (1 - Math.exp(-dt * 6)); }
 /* ---- what you can do where you're standing */
 function lodgeStep(dt) {
@@ -7586,7 +7832,7 @@ const palAt = () => { const s = WK.seat; if (!s) return null; return mates().fin
 function useIt() {
   const n = WK.near; if (!n || ui !== 'play') return; if (n.k === 'park') return rackIt(false); if (n.k === 'unpark') return rackIt(true); if (n.k === 'no') return sfx.play('tick', 0.4, 0.6); if (n.k === 'order') return shopShow(true, n.bar); if (n.k === 'cash') return coachCash(); if (n.k === 'gear') return openGear(); if (n.k === 'kit') return kitUp();
   if (n.k === 'talk') { const q = n.npc, L = WK.skis === 1 && WK.inside ? ['Skis go on the rack outside, friend.', 'Whoa, watch the ski tips! There\'s a rack out front.'] : CHAT[q.kind] || CHAT.sit; q.talk = 3.2; q.said = ((q.said ?? Math.floor(Math.random() * L.length)) + 1) % L.length; toast('', `“${L[q.said]}”`); toastT = 3.4; return; }
-  if (n.k === 'sit') { WK.mode = 'sit'; WK.seat = n.seat; WK.t = 0; WK.act = 0; WK.pal = 0; WK.v.set(0, 0, 0); WK.from = [WK.lx, WK.lz]; { const a = faceOf(_LH) + n.seat.yaw, G = lay(_LH), sd = n.seat.x < G.tables.concat(G.deck)[n.seat.t]?.[0] ? 1 : -1; WK.cy = n.seat.bar ? a + (n.seat.z > 0 ? 0.7 : -0.7) : n.seat.t >= 98 ? a + 1.15 : a - sd * 1.75; WK.cp = 0.20; } camCut(); sfx.play('chair', 0.5, sOff()); return; }
+  if (n.k === 'sit') { WK.mode = 'sit'; WK.seat = n.seat; WK.t = 0; WK.act = 0; WK.pal = 0; WK.v.set(0, 0, 0); WK.from = [WK.lx, WK.lz]; { const a = faceOf(_LH) + n.seat.yaw, G = lay(_LH), sd = n.seat.x < G.tables.concat(G.deck)[n.seat.t]?.[0] ? 1 : -1; WK.cy = FP.on ? a : n.seat.bar ? a + (n.seat.z > 0 ? 0.7 : -0.7) : n.seat.t >= 98 ? a + 1.15 : a - sd * 1.75; WK.cp = FP.on ? 0.42 : 0.20; } camCut(); sfx.play('chair', 0.5, sOff()); return; }
   if (n.k === 'eat') { WK.act = 2; WK.actT = 0; WK.bites = -1; WK.feast = TOK.tray.length > 1; return; } if (n.k === 'cheers') { WK.act = 6; WK.actT = 0; sfx.play('plate', 0.5, 1.3, 0, 0.55); return; } if (n.k === 'stand') standUp();
 }
 function sitStep(dt) {
@@ -7802,7 +8048,7 @@ const POST = (() => {
       }
       renderer.setRenderTarget(main); renderer.render(scene, camera);
       const shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
-      const t = Math.tan(camera.fov * D2R / 2); U.uTan.value.set(t * camera.aspect, t); U.uPx.value.set(1 / w, 1 / h);
+      U.uNF.value.x = camera.near; const t = Math.tan(camera.fov * D2R / 2); U.uTan.value.set(t * camera.aspect, t); U.uPx.value.set(1 / w, 1 / h);
       if (fx > 1) pass(mGI, gi);
       if (fx > 0) {
         sp.copy(camera.position).addScaledVector(SUN_DIR, 100).project(camera);
@@ -8169,7 +8415,7 @@ function updateWorld(dt) {
   updateChunks(R.p.x, R.p.z, 6, false);
   updateDecor(R.p.z); updateLifts();
   applyWeather(R.p.z);
-  if (!paused) { npcStep(dt); { const h = KL ? nearLodge(R.p.x, R.p.z) : null, q = h && h.y !== undefined ? toHut(h, R.p.x, R.p.z) : [99, 99]; roomOn(skier, wardOpen() ? null : h, q[0], q[1], dt); const room = skier.U.uRoom.value; sfx.room = room; if (POST) POST.mOut.uniforms.uExp.value = 1.38 * (1 + 0.12 * room); const fr = (lay(h).fires || [lay(h).fire]).reduce((a, b) => Math.hypot(q[0] - a[0], q[1] - a[1]) < Math.hypot(q[0] - b[0], q[1] - b[1]) ? a : b), fd = Math.hypot(q[0] - fr[0], q[1] - fr[1]); sfx.hearth = room * 0.9 / (1 + (fd / 2.6) ** 2); if (room > 0.02 && h) { const [fx, fz] = hutXZ(h, ...fr); sfx.hearthP = clamp(((fx - camera.position.x) * -CAM.view.z + (fz - camera.position.z) * CAM.view.x) / 5, -0.8, 0.8); } for (const [, o] of mates()) { const h2 = nearLodge(o.p.x, o.p.z), l = h2 && h2.y !== undefined ? toHut(h2, o.p.x, o.p.z) : [99, 99]; roomOn(o.sk, h2, l[0], l[1], dt); } }
+  if (!paused) { npcStep(dt); crowdStep(dt); { const h = KL ? nearLodge(R.p.x, R.p.z) : null, q = h && h.y !== undefined ? toHut(h, R.p.x, R.p.z) : [99, 99]; roomOn(skier, wardOpen() ? null : h, q[0], q[1], dt); const room = skier.U.uRoom.value; sfx.room = room; if (POST) POST.mOut.uniforms.uExp.value = 1.38 * (1 + 0.12 * room); const fr = (lay(h).fires || [lay(h).fire]).reduce((a, b) => Math.hypot(q[0] - a[0], q[1] - a[1]) < Math.hypot(q[0] - b[0], q[1] - b[1]) ? a : b), fd = Math.hypot(q[0] - fr[0], q[1] - fr[1]); sfx.hearth = room * 0.9 / (1 + (fd / 2.6) ** 2); if (room > 0.02 && h) { const [fx, fz] = hutXZ(h, ...fr); sfx.hearthP = clamp(((fx - camera.position.x) * -CAM.view.z + (fz - camera.position.z) * CAM.view.x) / 5, -0.8, 0.8); } for (const [, o] of mates()) { const h2 = nearLodge(o.p.x, o.p.z), l = h2 && h2.y !== undefined ? toHut(h2, o.p.x, o.p.z) : [99, 99]; roomOn(o.sk, h2, l[0], l[1], dt); } }
     for (let i = 0; i < 2; i++) if (R.state === 'walk') { const L = looseSkis[i], h = WK.parked; L.m.visible = !!h; if (h && !inLodge()) { const [rx, rz] = RACKS[WK.rack || 0], [x, z] = hutXZ(h, rx - 0.05 + i * 0.13, rz + 0.15), k = WK.mode === 'rack' ? sstep(0, 1, clamp(WK.lift ? 1 - (WK.t - 0.2) / 0.55 : (WK.t - 0.15) / 0.55, 0, 1)) : 1; L.m.geometry = skier.body.sides[i].skiM.geometry; L.m.position.set(x, terrainH(x, z, false) + SKL[OUTFIT.slen] / 2 - 0.03, z); L.m.quaternion.setFromEuler(_eu.set(-Math.PI / 2 + 0.16, faceOf(h) + Math.PI, 0, 'YXZ')); if (k < 1 && WK.hold0) { const H = WK.hold0[i]; _lv.copy(H.p).applyQuaternion(skier.root.quaternion).add(skier.root.position); L.m.position.lerpVectors(_lv, _ld.copy(L.m.position), k); L.m.position.y += 0.14 * Math.sin(Math.PI * k); _pq.copy(skier.root.quaternion).multiply(H.q); L.m.quaternion.slerpQuaternions(_pq, _wy.copy(L.m.quaternion), k); } } }
     updateSmoke(dt); snowOn(skier, skierInput, dt); for (const o of MP.others.values()) if (o.sk.root.visible) snowOn(o.sk, o.A, dt); updateParticles(dt); updateFlakes(dt, clock); }
   if (trackDirty) { trackGeo.attributes.position.needsUpdate = true; trackGeo.attributes.color.needsUpdate = true; trackDirty = false; }
