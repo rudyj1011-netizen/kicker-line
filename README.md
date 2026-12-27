@@ -41,12 +41,16 @@ A tap on A or D leans halfway and a hold goes all the way over. The mouse looks 
 | | Out / away | Aim | Fire | Zoom or scope | Reload | Swap |
 | --- | --- | --- | --- | --- | --- | --- |
 | Keyboard and mouse | G | mouse | click | right click | R | 1-9 or wheel |
-| Controller | D-pad down | right stick | RT | LT | X | D-pad left / right |
+| Controller | D-pad down | right stick | RT | LT, on foot only | X | D-pad left / right |
 | Phone | GUN | drag | SHOOT | AIM | | |
+
+On skis with a controller, LT always brakes, gun or no gun, and shots go close to the crosshair without zooming in.
+
+**Cash on bodies.** Ski or walk past somebody you've shot and what was in their pockets is yours, no button needed. A green $ hangs over anybody you haven't been to yet, and they're green dots on the mini map.
 
 **Lodge people.** They eat, chat, wander to the counter, the fire and each other's tables, and you can talk to any of them with **E** (**X** on a controller) and pick your answers: snow reports, which trail to take, stories, or a dare for a few dollars. Take a gun out and they put their hands up, duck, hide or run. **E** next to somebody robs them (the till pays most), which brings patrol in through the front door on foot.
 
-**Ski patrol.** Shooting or robbing people brings one to five stars and ski patrol after you. Get well clear of them and stay clear to lose the stars. If they catch you, you lose all your points and dollars, and keep your clothes, upgrades and guns. In multiplayer each player has their own patrol.
+**Ski patrol.** Shooting or robbing people brings one to five stars and ski patrol after you. Get well clear of them and stay clear to lose the stars, which pays 2,500, 7,500, 15,000, 30,000 or 60,000 points for one to five. If they catch you, you lose all your points and dollars, and keep your clothes, upgrades and guns. In multiplayer each player has their own patrol.
 
 **Pause menu.** Once you own spin or flip levels, sliders in the pause menu turn them down (and back up) whenever you like. Controls has its own page there, for keyboard, controller or phone, whichever you're using.
 
