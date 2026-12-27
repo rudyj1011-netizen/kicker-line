@@ -69,6 +69,7 @@
   body:has(#pause:not(.hidden)) #toast,body:has(#pHow:not(.hidden)):has(#pause:not(.hidden)) #cash{visibility:hidden;}
   #goal{margin:0 0 14px;text-align:center;font:600 14.5px/1.4 system-ui;color:#cfe3f5;text-wrap:balance;}
   #pause{transition:background .2s;} #pause:has([data-sl=fov].on){background:rgba(8,16,30,.08);-webkit-backdrop-filter:none;backdrop-filter:none;}   /* so you can see what the slider does */
+  body.touch [data-sl=mouse]{display:none;}
   .tune{margin:8px 0;padding:6px 0;border-top:1px solid rgba(255,255,255,.12);border-bottom:1px solid rgba(255,255,255,.12);}
   .sl{display:block;padding:9px 14px 10px;} .sl span{display:flex;justify-content:space-between;align-items:center;} .sl.lock{cursor:default;color:rgba(255,255,255,.45);background:none;} .sl.lock input{display:none;} .sl.lock small{color:rgba(255,255,255,.6);}
   .sl input{-webkit-appearance:none;appearance:none;display:block;width:100%;height:24px;margin:6px 0 0;background:none;cursor:pointer;touch-action:pan-y;} .sl input:focus{outline:none;} .sl input:focus-visible{outline:2px solid var(--ice);outline-offset:2px;border-radius:8px;}
@@ -231,10 +232,11 @@
     <button class="mi" data-act="how">Controls</button>
     <div class="tune"><label class="mi sl" data-sl="spin"><span>Spin level <small></small></span><input type="range" min="0" max="5" step="1" aria-label="Spin level"></label><label class="mi sl" data-sl="flip"><span>Flip level <small></small></span><input type="range" min="1" max="5" step="1" aria-label="Flip level"></label></div>
     <label class="mi sl" data-sl="fov"><span>Field of view <small></small></span><input type="range" min="30" max="110" step="1" aria-label="Field of view"></label>
+    <label class="mi sl" data-sl="mouse"><span>Mouse speed <small></small></span><input type="range" min="20" max="300" step="1" aria-label="Mouse speed"></label>
     <button class="mi" data-act="gfx">Graphics <small id="gfxVal">Auto</small></button>
     <label class="mi sl vol" data-sl="sound"><span>Sound <small></small></span><input type="range" min="0" max="100" step="1" aria-label="Sound volume"></label>
     <label class="mi sl vol" data-sl="music"><span>Music <small></small></span><input type="range" min="0" max="100" step="1" aria-label="Music volume"></label>
-    <button class="mi" data-act="restart">Back to the top <small>R</small></button>
+    <button class="mi" data-act="restart">Back to the top <small>hold R</small></button>
     <button class="mi" data-act="menu">Main menu</button>
   </div>
   <div class="card hidden" id="pHow">
@@ -1209,7 +1211,7 @@ function railAt(f, z) {   // the steel at z: RL.x, RL.y, and how fast each chang
 const railX = (f, z) => { const C = f.C || railBuild(f), u = clamp((z - f.z0) / RDS, 0, f.n - 1.001), i = Math.floor(u); return lerp(C.xs[i], C.xs[i + 1], u - i); };
 function railBend(f, z) { const C = f.C || railBuild(f), i = clamp(Math.round((z - f.z0) / RDS), 8, f.n - 9); return (C.xs[i + 8] - 2 * C.xs[i] + C.xs[i - 8]) / 4; }   // how hard it's curving there, 1/m
 function railAim(f) {   // off the lip of a rail's ramp: where the steel will be when he comes down is where he drifts to, however it bends
-  const p = R.p, v = R.v, st = AUTO.on ? 0 : clamp(IN.left - IN.right + PAD.steer, -1, 1), x0 = railX(f, f.z0); if (v.z < 4 || Math.abs(p.x - x0) > f.ramp.hw + 0.4) return;
+  const p = R.p, v = R.v, st = AUTO.on ? 0 : clamp(keyLR() + PAD.steer, -1, 1), x0 = railX(f, f.z0); if (v.z < 4 || Math.abs(p.x - x0) > f.ramp.hw + 0.4) return;
   for (let t = 0.1; t < 2.2; t += 0.04) { const z = p.z + v.z * t, y = p.y + v.y * t - G * t * t / 2; if (z < f.z0 + 0.5) continue; if (z > f.z0 + f.len - 3) return; if (y <= railAt(f, z) + 0.05 && v.y - G * t < RL.dy * v.z) { const need = (RL.x - p.x) / t; if (Math.abs(need) < 5.5 && st * need > -0.9 * Math.abs(need) - 0.01) v.x = need; return; } }
 }
 function railThrow(f, popped, steer) {   // off the end with more steel to come: which one, and the throw that puts you on it
@@ -4735,7 +4737,7 @@ const trayCode = () => TOK.tray.reduce((c, k) => c * 16 + k, 0), nextBite = () =
 function needFood(what, k) { if (ui !== 'play' || AUTO.on || R.needT === R.airN) return; R.needT = R.airN; toast('', `${what} · order ${k === 'flip' ? 'the fondue or the lobster' : 'off the grabs board'} at a lodge`); }
 function eatUp() {   // it's gone down: here's what it did
   if (!TOK.tray.length) return; const f = foodAt(TOK.tray.pop()); if (f.grab) UP.grab[f.k] = 1; else { UP[f.k] = Math.min(5, UP[f.k] + 1); if (f.k in USE) USE[f.k] = 9; } tokSave();   // (a new level is always switched on) sfx.play('yes', 0.7);
-  const lv = foodLv(f), key = { safety: ['D', 'B'], mute: ['E', 'X'], tail: ['A', 'RB'], japan: ['Q', 'Y'] }[f.k]; if (f.grab) toast(`${f.what} unlocked`, TOUCH ? 'hold GRAB in the air' : `hold ${key[PAD.on ? 1 : 0]} in the air`); else if (f.k === 'flip' && lv === 1) toast('Flips unlocked', TOUCH ? 'FRONT and BACK in the air' : PAD.on ? 'left stick up or down in the air' : 'W front · S back, in the air'); else toast(lv === 5 ? `${f.what} maxed out` : `${f.what} · level ${lv}`, f.say[1]); toastT = 4;
+  const lv = foodLv(f), key = { safety: ['left click', 'B'], mute: ['E', 'X'], tail: ['right click', 'RB'], japan: ['Q', 'Y'] }[f.k]; if (f.grab) toast(`${f.what} unlocked`, TOUCH ? 'hold GRAB in the air' : `hold ${key[PAD.on ? 1 : 0]} in the air`); else if (f.k === 'flip' && lv === 1) toast('Flips unlocked', TOUCH ? 'FRONT and BACK in the air' : PAD.on ? 'left stick up or down in the air' : 'W front · S back, in the air'); else toast(lv === 5 ? `${f.what} maxed out` : `${f.what} · level ${lv}`, f.say[1]); toastT = 4;
 }
 /* ---- clothes and skis. Each lodge down the mountain sells everything the ones above it do, and something better.
    at: the first lodge that has it · k, v: which choices in the wardrobe it opens up (dye: colours, for any garment) */
@@ -5449,7 +5451,7 @@ function poseRide(A, time) {
 }
 
 /* ============================================================== input */
-const IN = { left: 0, right: 0, up: 0, down: 0, tuck: 0, push: 0, shift: 0, flipF: 0, flipB: 0, flipQ: 0, gMute: 0, gTail: 0, gSafety: 0, gJapan: 0, pop: false };
+const IN = { left: 0, right: 0, up: 0, down: 0, tuck: 0, push: 0, shift: 0, flipF: 0, flipB: 0, flipQ: 0, gMute: 0, gTail: 0, gSafety: 0, gJapan: 0, lay: 0, pop: false };
 // Controller: steer -1..1 (+ = left, like the keys), triggers 0..1, flip -1..1 (+ = front). Kept apart from IN so both can be used at once.
 const PAD = { push: 0, steer: 0, tuck: 0, brake: 0, flip: 0, grab: null, on: false, idx: -1, was: [], sel: 0, navT: 0, navD: 0, st: '', buzz: 0, old: {} };
 const AUTO = { on: true };   // the autopilot rides on the title screen (and drives the test bots)
@@ -5581,12 +5583,12 @@ function spawnAt(z, speed) {
   looseSkis.forEach(s => s.m.visible = false);
   if (MG.on) mgEnd();
   MG.prevZ = R.p.z; MG.prevX = R.p.x;
-  R.flow = 0; R.flowSide = 0; R.flowGap = 9; R.set = 0; R.brk = 0; R.skid = 0; R.lastG = null; R.stop = 0; R.stopW = 0; R.stopT = 0; R.stopOk = false; R.stopHeld = false;
+  R.flow = 0; R.flowSide = 0; R.flowGap = 9; R.set = 0; R.brk = 0; R.skid = 0; R.lastG = null; R.stop = 0; R.stopW = 0; R.stopT = 0; R.stopOk = false; R.stopHeld = false; R.pushHeld = false; R.wPush = false;
   skier.body.skiL.visible = skier.body.skiR.visible = true;
   trackLast[0] = trackLast[1] = null;
   crowdClear(16); CROWD.grace = 1.2;
 }
-function heldGrab() {   // E mute · Q japan · D safety · A tail - the ones you've unlocked
+function heldGrab() {   // E mute · Q japan · left click safety · right click tail - the ones you've unlocked
   const k = IN.gMute ? 'mute' : IN.gJapan ? 'japan' : IN.gSafety ? 'safety' : IN.gTail ? 'tail' : PAD.grab; if (!k) return null;
   if (UP.grab[k]) return GRABS[k]; if (R.state === 'air' && R.airT > 0.12) needFood(`${GRABS[k].name.toLowerCase()} grab is locked`, k); return null;
 }
@@ -5599,7 +5601,7 @@ function wantedGrab(left) {   // hold for as long as you like, or just tap: a ta
   return (R.grab === R.lastG ? R.grabT < clamp((R.airT + left) * 0.46, 0.7, 1.4) && R.lastGT < 2 : R.lastGT < 0.45) ? R.lastG : null;
 }
 function stepRider(dt) {
-  R.prevQ.copy(R.Q); if (GSH.on || WL.bust > 0) { R.prevP.copy(R.p); R.v.set(0, 0, 0); R.speed = 0; IN.pop = false; return; }
+  keySteer(dt); R.prevQ.copy(R.Q); if (GSH.on || WL.bust > 0) { R.prevP.copy(R.p); R.v.set(0, 0, 0); R.speed = 0; IN.pop = false; return; }
   if (R.state !== 'ride') R.bvOn = false;
   if (R.state === 'walk') { IN.pop = false; stepWalk(dt); if (KL && ui === 'play' && TP.noteT > 0) TP.noteT -= dt; return; }
   if (WK.want > 0) { WK.want -= dt; if (R.state === 'ride' && R.speed < 1.25) return skisOff(); if (R.state !== 'ride' && R.state !== 'air') WK.want = 0; }
@@ -5644,7 +5646,7 @@ function flies(p, u, stopping) {   // let go here at velocity u: is there real d
 /* Poles: hold the button and he plants both and shoves. Worth a lot from a standstill, a bit at a jog, next to nothing once he's flying. */
 const PUSH = { t: 0, n: 0, slow: 0 };
 function polePush(dt, va, stopping) {
-  if (!PUSH.t) { if (AUTO.on || BI || stopping || R.stop > 0.3 || GN.out > 0.3 || !(IN.up || IN.push || PAD.push)) return 0; PUSH.t = 1e-4; PUSH.n++; }
+  if (!PUSH.t) { if (AUTO.on || BI || stopping || R.stop > 0.3 || GN.out > 0.3 || !(IN.up || IN.push || PAD.push || R.wPush)) return 0; PUSH.t = 1e-4; PUSH.n++; if (R.wPush) R.pushHeld = true; }
   const v = Math.abs(va); PUSH.t += dt / lerp(0.98, 0.74, sstep(1, 8, v)); if (PUSH.t >= 1) { PUSH.t = 0; return 0; }
   return (va < -0.6 ? -1 : 1) * (9.5 * (1 - sstep(1.5, 9.5, v)) + 0.3) * Math.sin(Math.PI * clamp((PUSH.t - 0.3) / 0.36, 0, 1)) * (1 - 0.35 * R.powder) * dt;
 }
@@ -5659,7 +5661,7 @@ function stepRide(dt) {
   const pow = offp(p.x, p.z); R.powder = lerp(R.powder, pow, Math.min(1, dt * 4));
   R.onBox = featureBoxAt(p.x, p.z);
   // inputs
-  const steer = AUTO.on ? AUTO.steer : clamp(IN.left - IN.right + PAD.steer, -1, 1) * (R.sw ? -1 : 1);   // screen-left is +x from the chase camera; reversed while switch
+  const steer = AUTO.on ? AUTO.steer : clamp(KS.v + PAD.steer, -1, 1) * (R.sw ? -1 : 1);   // screen-left is +x from the chase camera; reversed while switch
   R.edge += (steer - R.edge) * Math.min(1, dt * 7.5);
   // Flow (never shown): linking turns edge-to-edge builds it; it fades when you stop carving rhythmically.
   // With flow the body commits harder and faster into each turn; from cold it eases in.
@@ -5673,6 +5675,7 @@ function stepRide(dt) {
   }
   if (R.flowGap > 2.6 || R.speed < 6) R.flow = Math.max(0, (R.flow || 0) - dt * 0.2);
   const inPipe = curl || Math.abs(_n.x) > 0.4 || planAt(p.z).course?.type === 'pipe' || KL && inKlPipe(p);
+  if (!IN.flipF) R.pushHeld = false; R.wPush = !AUTO.on && IN.flipF > 0 && spd < (R.pushHeld ? 9.5 : 7) && !inPipe && !R.onBox && !onRampAt(p);   // W is his poles while he's slow. That press stays a push until you let go: it won't flip you off the next lip
   // Hockey stop: hold S on the snow. The skis swing across your line of travel and the uphill edges bite; let go and they
   // swing back and run. A held-over back flip never brakes: S has to be pressed fresh, off the kickers and out of the pipe.
   const sKey = !AUTO.on && (IN.flipB > 0 || PAD.brake > 0 || WK.want > 0);
@@ -5692,7 +5695,7 @@ function stepRide(dt) {
   R.stop += clamp((stopping ? 1 : 0) - R.stop, -dt * 3.2, dt * 5);
   const hs = sstep(0, 1, R.stop);
   if (hs > 0.01 && spd > 1.5) R.stopDir = Math.atan2(v.x, v.z);
-  const tuckIn = AUTO.on ? AUTO.tuck : stopping ? 0 : Math.max(IN.down, PAD.tuck);   // ↓ crouch: cuts drag and loads the pop
+  const tuckIn = AUTO.on ? AUTO.tuck : stopping ? 0 : Math.max(IN.down, IN.tuck, PAD.tuck);   // Shift crouch: cuts drag and loads the pop
   R.tuck += (tuckIn - R.tuck) * Math.min(1, dt * 5);
   const scrubIn = AUTO.on && AUTO.scrub ? 1 : 0;
   R.scrub += (scrubIn - R.scrub) * Math.min(1, dt * 7);
@@ -5854,9 +5857,9 @@ function takeOff(popped, s0 = 0) {
   R.psiT = R.psi; R.sig = sig0; R.phi = popped ? -Math.asin(clamp(_f.y, -1, 1)) : -Math.asin(clamp(_f.y, -1, 1)) * 0.9 - Math.atan2(R.v.y, Math.max(0.5, vh)) * 0.1; R.phi0 = R.phi;
   { const ps = R.psi, rx = Math.cos(ps), rz = -Math.sin(ps);   // leaving a bank or a pipe wall: start tilted like the snow you left
     R.roll = R.lean + Math.asin(clamp(_n.x * rx + _n.z * rz, -1, 1)); } if (W) { R.phi = R.phi0 = 0; R.sig = 0; R.roll = R.lean; }
-  TS.n = TF.n = 0; TS.go = TF.go = 0; const launchFlip = AUTO.on ? AUTO.flip : !UP.flip ? 0 : clamp(IN.flipF - (R.stopHeld ? 0 : IN.flipB) + PAD.flip, -1, 1);
+  TS.n = TF.n = 0; TS.go = TF.go = 0; const launchFlip = AUTO.on ? AUTO.flip : !UP.flip ? 0 : clamp((R.pushHeld ? 0 : IN.flipF) - (R.stopHeld ? 0 : IN.flipB) + PAD.flip, -1, 1);
   R.airSw = !AUTO.on && R.sw;   // took off switch: left/right stay reversed in the air
-  const launchSpin = AUTO.on ? AUTO.spin : clamp(IN.left - IN.right + PAD.steer, -1, 1) * (R.airSw ? -1 : 1);
+  const launchSpin = AUTO.on ? AUTO.spin : clamp(keyLR() + PAD.steer, -1, 1) * (R.airSw ? -1 : 1);
   R.carry = !popped && !AUTO.on && !built(R.p) ? Math.sign(launchSpin) : 0;
   R.wSig = R.carry ? 0 : launchSpin * (popped ? 0.75 : 0.45);
   R.wPhi = launchFlip * (popped ? 0.70 : 0.45)
@@ -5938,15 +5941,15 @@ function stepAir(dt) {
   v.y -= G * dt;
   v.multiplyScalar(1 - 0.0022 * spd * dt);
   R.p.addScaledVector(v, dt);
-  // Arrows spin and change body shape; W/S drive flips.
+  // A/D spin, W/S flip, Shift tucks, Space stretches out.
   const A = AUTO.on;
-  const spinIn = A ? AUTO.spin : clamp(IN.left - IN.right + PAD.steer, -1, 1) * (R.airSw ? -1 : 1);
-  if (!IN.flipB && !PAD.brake) R.stopHeld = false;
+  const spinIn = A ? AUTO.spin : clamp(keyLR() + PAD.steer, -1, 1) * (R.airSw ? -1 : 1);
+  if (!IN.flipB && !PAD.brake) R.stopHeld = false; if (!IN.flipF) R.pushHeld = false;
   if (R.carry && (Math.sign(spinIn) !== R.carry || R.popped || R.airT > 0.45)) R.carry = 0;
-  let flipIn = A ? AUTO.flip : clamp(IN.flipF - (R.stopHeld ? 0 : IN.flipB) + PAD.flip, -1, 1);   // W front flip · S back flip
+  let flipIn = A ? AUTO.flip : clamp((R.pushHeld ? 0 : IN.flipF) - (R.stopHeld ? 0 : IN.flipB) + PAD.flip, -1, 1);   // W front flip · S back flip
   if (!A && flipIn && !UP.flip) { if (R.airT > 0.3) needFood('flips are locked', 'flip'); flipIn = 0; }
-  const tuck = A ? (AUTO.tuck ? 1 : 0) : Math.max(IN.down, PAD.tuck > 0.12 ? PAD.tuck : 0);                   // ↓ tuck: tighter, faster rotation
-  const lay = !A && !tuck ? Math.max(IN.up, PAD.brake) : 0;               // ↑ layout: stretched out and relaxed, slower and floatier
+  const tuck = A ? (AUTO.tuck ? 1 : 0) : Math.max(IN.down, IN.tuck, PAD.tuck > 0.12 ? PAD.tuck : 0);          // Shift tuck: tighter, faster rotation
+  const lay = !A && !tuck ? Math.max(IN.up, IN.lay, PAD.brake) : 0;       // Space again layout: stretched out and relaxed, slower and floatier
   R.layout += (lay - R.layout) * Math.min(1, dt * 5);
   R.layPeak = Math.max(R.layPeak || 0, R.layout);
   R.peak = Math.max(R.peak, v.y > 0 ? R.peak + v.y * dt : R.peak);   // how high you went
@@ -6376,8 +6379,8 @@ function lookDrop() { LOOK.id = null; LOOK.rest = 0; document.body.classList.rem
 {
   const el = renderer.domElement;
   el.addEventListener('pointerdown', e => {
-    if (ui !== 'play' || WK.on || BIA.on || GN.on || GSH.on || LOOK.id !== null || e.button > 0) return;
-    LOOK.id = e.pointerId; LOOK.x = e.clientX; LOOK.y = e.clientY;
+    if (ui !== 'play' || WK.on || BIA.on || GN.on || GSH.on || LOOK.id !== null || e.button > 0 || mouseHeld()) return;
+    if (e.pointerType === 'mouse') lockMouse(true); LOOK.id = e.pointerId; LOOK.x = e.clientX; LOOK.y = e.clientY;
     try { el.setPointerCapture(e.pointerId); } catch (err) {}
     document.body.classList.add('looking');
   });
@@ -6390,13 +6393,39 @@ function lookDrop() { LOOK.id = null; LOOK.rest = 0; document.body.classList.rem
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, e => { if (e.pointerId === LOOK.id) lookDrop(); });
   addEventListener('blur', () => { if (LOOK.id !== null) lookDrop(); });
 }
+/* the left hand steers, the right hand looks. A key is all or nothing and a stick isn't, so a tap leans him halfway and a hold rolls him the rest
+   of the way over; press the other way before you've let go and the newest key wins, so edge to edge never goes dead in the middle. */
+const KS = { v: 0, last: 0, down: {}, top: 0, mv: 0, t: 0 }, keyLR = () => IN.left && IN.right && KS.last ? KS.last : IN.left - IN.right;
+function keySteer(dt) {
+  const w = keyLR(); if (TOUCH || AUTO.on) return void (KS.v = w);
+  if (!w) KS.v = Math.abs(KS.v) < dt * 16 ? 0 : KS.v - Math.sign(KS.v) * dt * 16;
+  else { if (KS.v * w < 0.55 * w * w) KS.v = 0.55 * w; KS.v += clamp(w - KS.v, -dt * 3.6, dt * 3.6); }
+}
+const MOUSEKEY = 'kickerline3d_mouse', MS = { v: 100 };
+try { const v = !FRESH && +localStorage.getItem(MOUSEKEY); if (v >= 20 && v <= 300) MS.v = Math.round(v); } catch (e) {}
+function mouseSet(v) { v = clamp(Math.round(v), 20, 300); if (v === MS.v) return; MS.v = v; if (!FRESH) try { localStorage.setItem(MOUSEKEY, v); } catch (e) {} }
+const mouseBy = d => clamp(d || 0, -180, 180) * MS.v / 100, mouseHeld = () => document.pointerLockElement === renderer.domElement || LK.no;
+function lookAhead() { LOOK.yaw = wrapPi(LOOK.yaw); LOOK.ty = LOOK.tp = 0; LOOK.rest = 9; }
+function mouseLook(dx, dy) {   // the mouse is the right stick: look anywhere, let it rest and he looks down the hill again
+  if (!dx && !dy) return; if (LOOK.rest > 0.4 && (KS.mv += Math.abs(dx) + Math.abs(dy)) < 5) return;   // a nudge of the desk isn't looking round
+  KS.mv = 0; if (LOOK.id !== null) lookDrop(); LOOK.ty -= dx * 0.0024; LOOK.tp = clamp(LOOK.tp + dy * 0.0019, -0.5, 1.15); LOOK.rest = 0; LOOK.ms = 1;
+}
+{
+  const el = renderer.domElement, on = () => ui === 'play' && !AUTO.on && !TOUCH && !WK.on && !BIA.on && !GN.on && !GSH.on, MB = { 0: 'gSafety', 2: 'gTail', 3: 'gJapan', 4: 'gMute' };   // left and right click, and the two thumb buttons if you've got them
+  addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && on() && mouseHeld()) mouseLook(mouseBy(e.movementX), mouseBy(e.movementY)); });
+  addEventListener('mousedown', e => { if (e.target !== el || ui !== 'play' || TOUCH) return; if (e.button) e.preventDefault(); if (!on()) return; if (e.button === 1) return lookAhead(); const m = MB[e.button]; if (m) { tapGrab(m); IN[m] = KS.down['m' + e.button] = 1; } });
+  addEventListener('mouseup', e => { const m = MB[e.button]; if (e.button > 2 && ui === 'play') e.preventDefault(); if (m && KS.down['m' + e.button]) { delete KS.down['m' + e.button]; IN[m] = 0; } });
+  el.addEventListener('contextmenu', e => { if (ui === 'play') e.preventDefault(); });
+}
 function updateLook(dt) {
+  KS.mv *= Math.exp(-dt * 2); if (LOOK.rest > 2) LOOK.ms = 0;
+  if (KS.top && (KS.top += dt) > 0.5) { KS.top = 0; if (ui === 'play') act('restart'); }
   if (LOOK.id === null && (LOOK.rest += dt) > 1.1) {   // hands off: ease home, the short way round
     if (Math.abs(LOOK.ty) > Math.PI) { const w = wrapPi(LOOK.ty) - LOOK.ty; LOOK.ty += w; LOOK.yaw += w; }
     const h = Math.exp(-dt * 3.2 * sstep(1.1, 1.9, LOOK.rest)); LOOK.ty *= h; LOOK.tp *= h;
     if (Math.abs(LOOK.ty) + Math.abs(LOOK.tp) < 0.002) LOOK.ty = LOOK.tp = 0;
   }
-  const k = 1 - Math.exp(-dt * 16);
+  const k = 1 - Math.exp(-dt * (LOOK.ms ? 30 : 16));
   LOOK.yaw += (LOOK.ty - LOOK.yaw) * k; LOOK.pitch += (LOOK.tp - LOOK.pitch) * k;
   if (!LOOK.ty && !LOOK.tp && Math.abs(LOOK.yaw) + Math.abs(LOOK.pitch) < 0.0005) LOOK.yaw = LOOK.pitch = 0;
   if (Math.cos(LOOK.yaw) < 0.75) LOOK.back = 8; else LOOK.back = Math.max(0, LOOK.back - dt);   // looking behind you: keep the hill up there built
@@ -6671,7 +6700,7 @@ function railTurn() {   // coming down on a rail the spin settles sideways: 90, 
 function railOn(f, dx) {
   const off = comOffset(); R.p.sub(off); R.prevP.sub(off);
   const base = Math.cos(R.psiT) < 0 ? Math.PI : 0, turned = railYaw(), oy = airFeet.y - railAt(f, airFeet.z), from = R.fromRail ? R.fromRail.s : 0;
-  const steer = AUTO.on ? AUTO.spin : IN.left - IN.right + PAD.steer;
+  const steer = AUTO.on ? AUTO.spin : keyLR() + PAD.steer;
   let k = Math.round((turned + R.wSig * 0.1) / Math.PI - 0.5);
   if (Math.abs(turned) < 0.35 && Math.abs(R.wSig) < 1.5) k = (Math.abs(steer) > 0.2 ? steer : R.vary - 0.5) >= 0 ? 0 : -1;   // came on straight: he turns sideways by himself
   const goal = base + (k + 0.5) * Math.PI, spin = Math.round(Math.abs((k + 0.5) * Math.PI - from) / (Math.PI / 2)) * 90, flips = Math.abs(Math.round(R.phi / TAU));
@@ -6688,8 +6717,8 @@ function railOn(f, dx) {
 }
 function stepRail(dt) {
   const f = RL.f, p = R.p; R.airT = 0; RL.t += dt;
-  const steer = AUTO.on ? AUTO.bal : clamp(IN.left - IN.right + PAD.steer, -1, 1);
-  R.tuck += ((AUTO.on ? 0 : Math.max(IN.down, PAD.tuck)) - R.tuck) * Math.min(1, dt * 6);
+  const steer = AUTO.on ? AUTO.bal : clamp(KS.v + PAD.steer, -1, 1);
+  R.tuck += ((AUTO.on ? 0 : Math.max(IN.down, IN.tuck, PAD.tuck)) - R.tuck) * Math.min(1, dt * 6);
   R.popLoad = R.tuck > 0.5 ? Math.min(1, R.popLoad + dt * 1.6) : Math.max(0, R.popLoad - dt * 2);
   R.land = Math.max(0, R.land - dt * 2.2); R.crouch = lerp(R.crouch, clamp(0.34 + 0.5 * R.tuck + 0.5 * R.land + 0.12 * Math.abs(RL.b), 0, 1), Math.min(1, dt * 9));
   // balance: -1..1, + is toward screen left. It only tips slowly, and crouching steadies it
@@ -6713,7 +6742,7 @@ function stepRail(dt) {
   if (RL.z >= f.z0 + f.len) railOff(false);
 }
 function railOff(popped, fell, hop) {
-  const f = RL.f, s0 = RL.yaw - RL.fwd, side = Math.sign(RL.b) || 1, hold = AUTO.on ? AUTO.spin : clamp(IN.left - IN.right + PAD.steer, -1, 1);
+  const f = RL.f, s0 = RL.yaw - RL.fwd, side = Math.sign(RL.b) || 1, hold = AUTO.on ? AUTO.spin : clamp(keyLR() + PAD.steer, -1, 1);
   const on = !fell && !hop && RL.z > f.z0 + f.len - 7 && railThrow(f, popped, hold);   // more steel ahead
   _n.set(0, 1, 0).addScaledVector(_bz.copy(R.v).normalize(), -_bz.y).normalize();
   if (popped && !on) R.v.addScaledVector(_n, hop ? 2.9 : 4.5 + 1.4 * R.popLoad);
@@ -6735,7 +6764,7 @@ function cutSide(p, v) {   // brushed the sawn-off side of a jump or a block: yo
   return false;
 }
 function railBump(p, v, dt) {   // the ramp's snow is dished a little, so it feeds you to the middle unless you're steering off it · skiing into the side of a rail nudges you past, no drama
-  const on = spRampAt(p); if (on && v.z > 3) { const dx = on.x - p.x, st = IN.left - IN.right + PAD.steer; if (Math.abs(dx) < on.ramp.hw + 0.2 && st * dx > -0.4 * Math.abs(dx)) p.x += dx * (1 - Math.exp(-2.4 * dt)); }
+  const on = spRampAt(p); if (on && v.z > 3) { const dx = on.x - p.x, st = keyLR() + PAD.steer; if (Math.abs(dx) < on.ramp.hw + 0.2 && st * dx > -0.4 * Math.abs(dx)) p.x += dx * (1 - Math.exp(-2.4 * dt)); }
   for (const f of SPC.rails) { if (p.z < f.z0 || p.z > f.z0 + f.len) continue; const w = f.hw + 0.42, y = railAt(f, p.z), dx = p.x - RL.x; if (Math.abs(dx) < w && y > p.y + 0.22 && y < p.y + 1.7) { const s = Math.sign(dx) || 1; p.x = RL.x + s * w; if (v.x * s < 0) v.x *= -0.2; } }
 }
 /* ============================================================== the run and its score */
@@ -6844,9 +6873,9 @@ function coachCash() {   // points in, dollars out
 const atRisk = () => KL && ui !== 'title' && !AUTO.on && TP.score >= 500;   // something to lose
 let sureT = -1e9; function sure() {   // leaving throws your points away, so it takes a second press
   if (!atRisk() || performance.now() - sureT < 4000) { sureT = -1e9; return true; } sureT = performance.now();
-  if (ui === 'play') { toast('', `${ptsN().toLocaleString()} points not cashed in · ${TOUCH ? 'tap' : 'press'} again to lose them`); toastT = 4; } return false;
+  if (ui === 'play') { toast('', `${ptsN().toLocaleString()} points not cashed in · ${TOUCH ? 'tap' : PAD.on ? 'press' : 'hold R'} again to lose them`); toastT = 4; } return false;
 }
-function pauseWarn(a) { for (const [k, t] of [['restart', 'R'], ['menu', '']]) { const b = document.querySelector(`#pause [data-act="${k}"]`); let m = b.querySelector('small'); if (!m) { m = document.createElement('small'); b.append(m); } m.textContent = a === k ? `loses ${ptsN().toLocaleString()} points · again?` : t; } }
+function pauseWarn(a) { for (const [k, t] of [['restart', PAD.on ? '' : 'hold R'], ['menu', '']]) { const b = document.querySelector(`#pause [data-act="${k}"]`); let m = b.querySelector('small'); if (!m) { m = document.createElement('small'); b.append(m); } m.textContent = a === k ? `loses ${ptsN().toLocaleString()} points · again?` : t; } }
 addEventListener('beforeunload', e => { if (atRisk()) { e.preventDefault(); e.returnValue = ''; } });
 function tpNote(s, t = 2.4) { TP.note = s; TP.noteT = t; }
 function tpTrick(name, pts, grade) {   // a landed trick or rail
@@ -7008,7 +7037,7 @@ let best1T = -1, best1 = null; const getBest1 = () => { const n = Math.floor(per
    Every target left standing costs ten seconds. */
 const BI_PEN = 10, BIA = { on: false, st: '', t: 0, r: 0, gun: 0, ax: 0, ay: 0, tx: 0, ty: 0, sx: 0, sy: 0, heart: 0, air: 1, hold: 0, puff: 0, kick: 0, kx: 0, cyc: 0, zoom: 0, flash: 0, q: [], lane: [-1, -1], left: [5, 5], hit: [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], done: [false, false], pen: 0, touch: 0, key: '' };
 const biHits = r => BIA.hit[r].reduce((a, b) => a + b, 0);
-function biaReset() { const on = BIA.on; Object.assign(BIA, { on: false, st: '', t: 0, gun: 0, heart: 0, air: 1, hold: 0, puff: 0, kick: 0, cyc: 0, zoom: 0, flash: 0, q: [], lane: [-1, -1], left: [5, 5], hit: [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], done: [false, false], pen: 0, touch: 0 }); if (on) lockMouse(false); skier.root.visible = true; CMX.w = 0; for (const q of BIR) biPaint(q); }
+function biaReset() { const on = BIA.on; Object.assign(BIA, { on: false, st: '', t: 0, gun: 0, heart: 0, air: 1, hold: 0, puff: 0, kick: 0, cyc: 0, zoom: 0, flash: 0, q: [], lane: [-1, -1], left: [5, 5], hit: [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0]], done: [false, false], pen: 0, touch: 0 }); if (on) lockMouse(wantMouse()); skier.root.visible = true; CMX.w = 0; for (const q of BIR) biPaint(q); }
 function biaHere() { if (!BI || AUTO.on || R.state !== 'ride' || RC.done) return null; const z = R.p.z; return BIR.find(q => !BIA.done[q.i] && z > q.z0 - 6 && z < q.z1 + 14) || null; }   // the range you're in, if you've still got shots to take
 const biaStay = () => ui === 'play' && !AUTO.on && R.speed < 2.4 && !IN.down && !IN.tuck && !PAD.tuck && !!biaHere();   // once you've stopped you stay stopped, until you crouch to push off
 function biaUse() {   // the one button: rifle out, rifle away
@@ -7019,7 +7048,7 @@ function biaUse() {   // the one button: rifle out, rifle away
   else BIA.heart = Math.max(0.2, BIA.heart - 0.12 * (clock - BIA.hz));
   camMix(0.55); Object.assign(BIA, { on: true, st: 'go', t: 0, r: q.i, ax: 0, ay: 0.55, tx: 0, ty: 0.55, air: 1, hold: 0, puff: 0, kick: 0, cyc: 0, touch: 0 }); R.stop = 0; R.stopT = 0; R.stopHeld = false; R.edge = R.lean = R.scrub = R.tuck = 0; IN.pop = false; lookReset(); lockMouse(true); return true;
 }
-function biaAway() { BIA.st = 'down'; BIA.t = 0; BIA.hz = clock; camMix(0.45); sfx.play('sling', 0.5); lockMouse(false); }
+function biaAway() { BIA.st = 'down'; BIA.t = 0; BIA.hz = clock; camMix(0.45); sfx.play('sling', 0.5); }
 function biaFire() {
   if (!BIA.on || BIA.st !== 'aim' || BIA.t < 0.2 || BIA.cyc > 0 || !BIA.left[BIA.r] || ui !== 'play') return;
   const r = BIA.r, q = BIR[r], u = BIA.ax + BIA.sx, v = BIA.ay + BIA.sy; let hit = -1; for (let i = 0; i < 5; i++) if (Math.hypot(u - (i - 2) * BI_GAP, v) < q.r + 0.014) hit = i;
@@ -7254,7 +7283,7 @@ function gunOut(on, i) {
   GN.back = false;  if (!on && GN.on) magSave(); const bag = gunBag(); if (!bag.length) { if (KL && on) { toast('', 'you don\'t own a gun · look for the brown shacks out in the woods'); toastT = 3; } return; } if (on && !gunFit()) return;
   if (i !== undefined && gunHas(i)) GN.i = i; if (GN.i < 0 || !gunHas(GN.i)) GN.i = bag[bag.length - 1]; if (on === GN.on) return; GN.on = on; GN.trig = GN.ads = GN.rl = 0; GN.lock = null; sfx.play('sling', 0.35, on ? 1.15 : 0.95);
   if (on) { GN.yaw = Math.atan2(CAM.view.x, CAM.view.z); GN.pitch = R.state === 'walk' ? -WK.cp : -0.12; GN.h = Math.atan2(R.v.x, R.v.z); lookReset(); if (WK.on) WK.cy = GN.yaw; lockMouse(true); if (!TOK.gunned) { TOK.gunned = 1; toast('', TOUCH ? 'drag to aim · SHOOT · AIM' : PAD.on ? 'right stick aims · RT shoots · LT zooms in · X reloads · ▼ puts it away' : 'mouse aims · click shoots · right click zooms in · R reloads · G puts it away'); toastT = 4.2; } }
-  else if (!WK.on) { lockMouse(false); LOOK.yaw = LOOK.ty = clamp(wrapPi(GN.yaw - Math.atan2(CAM.dir.x, CAM.dir.z)), -3, 3); LOOK.rest = 0.9; }
+  else if (!WK.on) { LOOK.yaw = LOOK.ty = clamp(wrapPi(GN.yaw - Math.atan2(CAM.dir.x, CAM.dir.z)), -3, 3); LOOK.rest = 0.9; }
 }
 function gunSwap(d, to) { const bag = gunBag(); if (!bag.length || !GN.on) return; const i = to !== undefined ? to : bag[(bag.indexOf(GN.i) + d + bag.length) % bag.length]; if (i === undefined || i === GN.i || !gunHas(i)) return; GN.i = i; GN.out = Math.min(GN.out, 0.3); GN.rl = 0; GN.ads = TOUCH ? 0 : GN.ads; GN.cool = 0.1; sfx.play('sling', 0.3, 1.2); }
 const magOf = i => GN.ammo[i] ?? (GN.ammo[i] = Math.min(GUNS[i].mag, TOK.mags[GUNS[i].id] ?? GUNS[i].mag)), gunMag = () => GN.i < 0 ? 0 : magOf(GN.i), gunSpare = () => GN.i < 0 ? 0 : TOK.am[gunAm(GN.i)];
@@ -7371,7 +7400,7 @@ function gunKey(k, e) {
 }
 { const el = renderer.domElement; let id = null, lx = 0, ly = 0;
   el.addEventListener('pointerdown', e => { if (!GN.on || ui !== 'play') return; if (e.pointerType === 'touch' || TOUCH) { if (R.state !== 'walk' && id === null) { id = e.pointerId; lx = e.clientX; ly = e.clientY; try { el.setPointerCapture(id); } catch (q) {} } return; } e.preventDefault(); padMode(false); if (document.pointerLockElement !== el) lockMouse(true); if (e.button === 2) GN.ads = 1; else if (!e.button) GN.trig = 1; });
-  addEventListener('pointermove', e => { if (!GN.on || ui !== 'play') return; if (id !== null) { if (e.pointerId === id) { gunMouse(e.clientX - lx, e.clientY - ly, 0.0044); lx = e.clientX; ly = e.clientY; } } else if (e.pointerType !== 'touch' && document.pointerLockElement === el) gunMouse(clamp(e.movementX, -180, 180), clamp(e.movementY, -180, 180)); });
+  addEventListener('pointermove', e => { if (!GN.on || ui !== 'play') return; if (id !== null) { if (e.pointerId === id) { gunMouse(e.clientX - lx, e.clientY - ly, 0.0044); lx = e.clientX; ly = e.clientY; } } else if (e.pointerType !== 'touch' && mouseHeld()) gunMouse(mouseBy(e.movementX), mouseBy(e.movementY)); });
   for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === id) id = null; if (e.pointerType === 'touch') return; if (e.button === 2) GN.ads = 0; else if (!e.button) GN.trig = 0; });
   addEventListener('mouseup', e => { if (e.button === 2) GN.ads = 0; else if (!e.button) GN.trig = 0; }); addEventListener('mousedown', e => { if (!GN.on || ui !== 'play' || TOUCH || document.pointerLockElement !== el) return; if (e.button === 2) GN.ads = 1; else if (!e.button) GN.trig = 1; });   // (a second button held with the first only comes through here)
   el.addEventListener('contextmenu', e => { if (GN.on || GN.out) e.preventDefault(); }); addEventListener('wheel', e => { if (!GN.on || ui !== 'play' || Math.abs(e.deltaY) < 2) return; const t = performance.now(); if (t - (GN.wh || 0) < 170) return; GN.wh = t; gunSwap(e.deltaY > 0 ? 1 : -1); }, { passive: true }); addEventListener('blur', () => { GN.trig = GN.ads = GN.tTrig = 0; });
@@ -7628,19 +7657,19 @@ function mgWipe() {
   else if (MG.on === 'distance') { if (MG.flying) { MG.dist = Math.hypot(R.p.x - MG.lx, R.p.z - MG.lz); MG.crashed = true; mgFinish(); } else mgEnd('DNF', 'crashed on the in-run', 'Big Air'); }
 }
 const HOW = {   // [what you want to do, the keys for it], a group at a time
-  keys: [['On the snow', [['Carve', '← →'], ['Crouch for speed', '↓'], ['Pop', 'Space'], ['Push with your poles', '↑'], ['Hockey stop', 'hold S']]], ['In the air', [['Spin', '← →'], ['Front flip', 'W'], ['Back flip', 'S'], ['Tuck, flips faster', '↓'], ['Layout, stretched out', '↑']]], ['Grabs, hold in the air', [['Mute', 'E'], ['Japan', 'Q'], ['Safety', 'D'], ['Tail', 'A']]],
-    ['On a rail', [['Balance', '← →'], ['Pop off', 'Space']]], ['With a gun', [['Take it out, put it away', 'G'], ['Aim', 'Mouse'], ['Shoot', 'Click'], ['Zoom in, use the scope', 'Right click'], ['Reload', 'R'], ['Change gun', 'Scroll / 1 – 9']]], ['On foot', [['Skis off, skis on', 'F'], ['Walk', 'W A S D'], ['Run', 'Shift'], ['Order, sit, eat, talk', 'E'], ['Jump', 'Space']]], ['Biathlon', [['Rifle out, rifle away', 'E'], ['Aim', 'Mouse'], ['Shoot', 'Click / Space'], ['Hold your breath', 'Shift']]], ['Anywhere', [['Look around', 'Drag'], ['Back to the top', 'R'], ['Pause', 'Esc']]]],
+  keys: [['On the snow', [['Carve', 'A D'], ['Crouch for speed', 'hold Shift'], ['Pop', 'Space'], ['Push with your poles, when slow', 'W'], ['Hockey stop', 'hold S']]], ['In the air', [['Spin', 'A D'], ['Front flip', 'W'], ['Back flip', 'S'], ['Tuck, flips faster', 'Shift'], ['Layout, stretched out', 'hold Space']]], ['Grabs, hold in the air', [['Safety', 'Left click'], ['Tail', 'Right click'], ['Mute', 'E'], ['Japan', 'Q']]],
+    ['On a rail', [['Balance', 'A D'], ['Pop off', 'Space']]], ['Anywhere', [['Look around', 'Mouse'], ['Look ahead', 'Middle click'], ['Back to the top', 'hold R'], ['Pause', 'Esc']]], ['With a gun', [['Take it out, put it away', 'G'], ['Aim', 'Mouse'], ['Shoot', 'Click'], ['Zoom in, use the scope', 'Right click'], ['Reload', 'R'], ['Change gun', 'Scroll / 1 – 9']]], ['On foot', [['Skis off, skis on', 'F'], ['Walk', 'W A S D'], ['Run', 'Shift'], ['Order, sit, eat, talk', 'E'], ['Jump', 'Space']]], ['Biathlon', [['Rifle out, rifle away', 'E'], ['Aim', 'Mouse'], ['Shoot', 'Click / Space'], ['Hold your breath', 'Shift']]], ['Arrow keys work too', [['Carve, spin', '← →'], ['Crouch, tuck', '↓'], ['Push, layout', '↑'], ['Safety, tail', 'C Z']]]],
   pad: [['On the snow', [['Carve', 'LS'], ['Crouch for speed', 'RT'], ['Pop', 'A'], ['Push with your poles', 'LB'], ['Hockey stop', 'hold LT']]], ['In the air', [['Spin', 'LS ← →'], ['Front flip', 'LS ↑'], ['Back flip', 'LS ↓'], ['Tuck, flips faster', 'RT'], ['Layout, stretched out', 'LT']]], ['Grabs, hold in the air', [['Mute', 'X'], ['Japan', 'Y'], ['Safety', 'B'], ['Tail', 'RB']]],
     ['On a rail', [['Balance', 'LS'], ['Pop off', 'A']]], ['With a gun', [['Take it out, put it away', 'D-pad ▼'], ['Aim', 'RS'], ['Shoot', 'RT'], ['Zoom in, use the scope', 'hold LT'], ['Reload', 'X'], ['Change gun', 'D-pad ◀ ▶'], ['Hockey stop', 'hold B']]], ['On foot', [['Skis off, skis on', 'D-pad ▲'], ['Walk', 'LS'], ['Run', 'RT'], ['Order, sit, eat, talk', 'X'], ['Jump', 'A']]], ['Biathlon', [['Rifle out, rifle away', 'X'], ['Aim', 'LS'], ['Shoot', 'RT'], ['Hold your breath', 'LT']]], ['Anywhere', [['Look around', 'RS'], ['Look ahead', 'click RS'], ['Back to the top', 'View'], ['Pause', 'Menu']]]],
   touch: [['On the snow', [['Carve', '◀ ▶'], ['Crouch for speed', '▼'], ['Pop', 'POP'], ['Push with your poles, when slow', 'PUSH'], ['Hockey stop', 'hold BACK']]], ['In the air', [['Spin', '◀ ▶'], ['Front flip', 'FRONT'], ['Back flip', 'BACK'], ['Tuck, flips faster', '▼'], ['Grab, tap again for the next one', 'hold GRAB']]], ['On a rail', [['Balance', '◀ ▶'], ['Pop off', 'POP']]],
     ['With a gun', [['Take it out, put it away', 'GUN'], ['Aim', 'Drag'], ['Shoot', 'SHOOT'], ['Zoom in', 'AIM']]], ['On foot', [['Skis off, skis on', 'SKIS'], ['Walk', 'Stick'], ['Order, sit, eat, talk', 'USE'], ['Jump', 'JUMP']]], ['Biathlon', [['Rifle out', 'USE'], ['Aim', 'Drag'], ['Steady, let go to shoot', 'hold FIRE'], ['Rifle away', 'AWAY']]], ['Anywhere', [['Look around', 'Drag'], ['Pause', '❚❚']]]] };
-const TITLEKEYS = [['← →', 'carve, spin'], ['↓', 'crouch for speed'], ['Space', 'pop'], ['W · S', 'front flip · back flip'], ['F', 'skis off, skis on'], ['Esc', 'pause, and all the controls']], TITLEPAD = [['LS', 'carve, spin, flip'], ['RT', 'crouch for speed'], ['A', 'pop'], ['▲', 'skis off, skis on'], ['Menu', 'pause, and all the controls']];
+const TITLEKEYS = [['A D', 'carve, spin'], ['Shift', 'crouch for speed'], ['Space', 'pop'], ['W · S', 'front flip · back flip'], ['Mouse', 'look around, click to grab in the air'], ['F', 'skis off, skis on'], ['Esc', 'pause, and all the controls']], TITLEPAD = [['LS', 'carve, spin, flip'], ['RT', 'crouch for speed'], ['A', 'pop'], ['▲', 'skis off, skis on'], ['Menu', 'pause, and all the controls']];
 function showControls() {
   const key = t => t.split(' ').map(q => /^(hold|click|\/|·)$/.test(q) ? q : `<kbd>${q}</kbd>`).join(' ');
   $('ctlTitle').innerHTML = (PAD.on ? TITLEPAD : TITLEKEYS).map(([k, d]) => `<div>${key(k)}</div><div>${d}</div>`).join('');
   $('ctlPause').innerHTML = HOW[PAD.on ? 'pad' : TOUCH ? 'touch' : 'keys'].map(([h, L]) => `<section><h3>${h}</h3>${L.map(([d, k]) => `<div>${d}<p>${key(k)}</p></div>`).join('')}</section>`).join(''); document.querySelector('#pHow button small').textContent = TOUCH ? '' : PAD.on ? 'B' : 'Esc';
   for (const e of document.querySelectorAll('.go small')) e.textContent = PAD.on ? 'A' : 'Enter'; $('hint').textContent = PAD.on ? '☰ menu' : 'ESC menu';
-  $('wardB').querySelector('small').textContent = PAD.on ? 'Y' : 'C'; $('wHint').textContent = TOUCH ? 'Drag to look around · pinch to zoom' : PAD.on ? 'Right stick looks around · RT LT zoom · X front, back · A buys · B done' : 'Drag to look around · scroll to zoom · arrow keys choose · Enter buys';
+  $('wardB').querySelector('small').textContent = PAD.on ? 'Y' : 'C'; $('wHint').textContent = TOUCH ? 'Drag to look around · pinch to zoom' : PAD.on ? 'Right stick looks around · RT LT zoom · X front, back · A buys · B done' : 'Drag to look around · scroll to zoom · W A S D choose · Space buys';
 }
 showControls();
 const MODES = {   // what each one is about, in one line
@@ -7649,19 +7678,20 @@ const MODES = {   // what each one is about, in one line
 };
 let ui = 'title', paused = false, toastT = 0;
 /* the pause menu: which row you're on, the page of controls, and how much of what you've bought you want to use */
-const pRows = () => [...document.querySelectorAll('#pMain .mi:not(.lock)')], howOn = () => !$('pHow').classList.contains('hidden');
+const pRows = () => [...document.querySelectorAll('#pMain .mi:not(.lock)')].filter(b => !TOUCH || b.dataset.sl !== 'mouse'), howOn = () => !$('pHow').classList.contains('hidden');
 function pauseAt(i) { const it = pRows(); PAD.sel = (i + it.length) % it.length; for (const b of document.querySelectorAll('#pMain .mi')) b.classList.toggle('on', b === it[PAD.sel]); it[PAD.sel].scrollIntoView({ block: 'nearest' }); }
 function pauseHow(on) { $('pMain').classList.toggle('hidden', on); $('pHow').classList.toggle('hidden', !on); $('pause').scrollTop = 0; }
-const slNow = k => k === 'fov' ? FOV.v : sfx.vol[k] ?? lvNow(k), slBy = k => k === 'fov' ? 5 : k in sfx.vol ? 10 : 1;   // keys and controller go in steps of 5, the mouse goes anywhere
+const slNow = k => k === 'fov' ? FOV.v : k === 'mouse' ? MS.v : sfx.vol[k] ?? lvNow(k), slBy = k => k === 'fov' ? 5 : k === 'mouse' ? 10 : k in sfx.vol ? 10 : 1;   // keys and controller go in steps of 5, the mouse goes anywhere
 function fovShow() { const el = document.querySelector('[data-sl=fov]'), q = el.querySelector('input'), s = FOV.v === 70 ? 'Normal' : FOV.v === 110 ? 'Quake Pro' : `${FOV.v}`; el.querySelector('small').textContent = s; q.value = FOV.v; q.style.setProperty('--v', `${((FOV.v - 30) / 0.8).toFixed(1)}%`); q.style.setProperty('--o', '100%'); q.setAttribute('aria-valuetext', s); }
+function mouseShow() { const el = document.querySelector('[data-sl=mouse]'), q = el.querySelector('input'), s = MS.v === 100 ? 'Normal' : `${MS.v}%`; el.querySelector('small').textContent = s; q.value = MS.v; q.style.setProperty('--v', `${((MS.v - 20) / 2.8).toFixed(1)}%`); q.style.setProperty('--o', '100%'); q.setAttribute('aria-valuetext', s); }
 function volShow() { for (const k in sfx.vol) { const el = document.querySelector(`[data-sl=${k}]`), q = el.querySelector('input'), v = sfx.vol[k], s = v ? `${v}%` : 'Off'; el.querySelector('small').textContent = s; q.value = v; q.style.setProperty('--v', `${v}%`); q.style.setProperty('--o', '100%'); q.setAttribute('aria-valuetext', s); } }
-function tuneShow() { fovShow(); volShow(); for (const el of document.querySelectorAll('#pause .tune .sl')) { const k = el.dataset.sl, own = UP[k], v = lvNow(k), q = el.querySelector('input'), lo = +q.min, pc = n => `${(100 * (n - lo) / (5 - lo)).toFixed(1)}%`; el.classList.toggle('lock', !own); el.querySelector('small').textContent = own ? v ? `${v} of ${own}` : `Off, ${own} owned` : 'Unlock it with food at a lodge'; q.value = v; q.style.setProperty('--v', pc(v)); q.style.setProperty('--o', pc(own)); q.setAttribute('aria-valuetext', `Level ${v}, you own ${own}`); } }
-function tune(k, v) { if (k in sfx.vol) { volSet(k, v); return volShow(); } if (k === 'fov') { fovSet(v); return fovShow(); } if (!UP[k]) return; v = clamp(Math.round(v), k === 'flip' ? 1 : 0, UP[k]); if (v !== lvNow(k)) { USE[k] = v >= UP[k] ? 9 : v; sfx.play('tick', 0.25); tokSave(); } tuneShow(); }
+function tuneShow() { fovShow(); mouseShow(); volShow(); for (const el of document.querySelectorAll('#pause .tune .sl')) { const k = el.dataset.sl, own = UP[k], v = lvNow(k), q = el.querySelector('input'), lo = +q.min, pc = n => `${(100 * (n - lo) / (5 - lo)).toFixed(1)}%`; el.classList.toggle('lock', !own); el.querySelector('small').textContent = own ? v ? `${v} of ${own}` : `Off, ${own} owned` : 'Unlock it with food at a lodge'; q.value = v; q.style.setProperty('--v', pc(v)); q.style.setProperty('--o', pc(own)); q.setAttribute('aria-valuetext', `Level ${v}, you own ${own}`); } }
+function tune(k, v) { if (k in sfx.vol) { volSet(k, v); return volShow(); } if (k === 'fov') { fovSet(v); return fovShow(); } if (k === 'mouse') { mouseSet(v); return mouseShow(); } if (!UP[k]) return; v = clamp(Math.round(v), k === 'flip' ? 1 : 0, UP[k]); if (v !== lvNow(k)) { USE[k] = v >= UP[k] ? 9 : v; sfx.play('tick', 0.25); tokSave(); } tuneShow(); }
 for (const el of document.querySelectorAll('#pause .sl')) { const q = el.querySelector('input'); q.oninput = () => tune(el.dataset.sl, +q.value); q.onpointerdown = () => pauseAt(pRows().indexOf(el)); q.onchange = () => q.blur(); }
 function slide(k, d) { const n = slBy(k), v = slNow(k); tune(k, (d > 0 ? Math.floor(v / n) : Math.ceil(v / n)) * n + d * n); }
 function pauseKey(k, e) {   // arrows and Enter work here too
-  if (howOn()) { if (k === 'escape' || k === 'p' || k === 'backspace' || k === 'enter') { e.preventDefault(); pauseHow(false); } return; }
-  const it = pRows(), b = it[PAD.sel] || it[0]; if (k === 'escape' || k === 'p') { e.preventDefault(); setUI('play'); } else if (k === 'arrowup' || k === 'arrowdown') { e.preventDefault(); pauseAt(PAD.sel + (k === 'arrowup' ? -1 : 1)); } else if (k === 'arrowleft' || k === 'arrowright') { e.preventDefault(); if (b.dataset.sl) slide(b.dataset.sl, k === 'arrowleft' ? -1 : 1); else if (SIDEWAYS[b.dataset.act] && !e.repeat) act(b.dataset.act, k === 'arrowleft' ? -1 : 1); } else if (k === 'enter' && !e.repeat) { e.preventDefault(); if (b.dataset.act) act(b.dataset.act); }
+  if (howOn()) { if (k === 'escape' || k === 'p' || k === 'q' || k === 'backspace' || k === 'enter' || k === ' ' || k === 'e') { e.preventDefault(); pauseHow(false); } else if (k === 'arrowup' || k === 'arrowdown') { e.preventDefault(); $('pause').scrollTop += k === 'arrowup' ? -90 : 90; } return; }
+  const it = pRows(), b = it[PAD.sel] || it[0]; if (k === 'escape' || k === 'p') { e.preventDefault(); setUI('play'); } else if (k === 'arrowup' || k === 'arrowdown') { e.preventDefault(); pauseAt(PAD.sel + (k === 'arrowup' ? -1 : 1)); } else if (k === 'arrowleft' || k === 'arrowright') { e.preventDefault(); if (b.dataset.sl) slide(b.dataset.sl, k === 'arrowleft' ? -1 : 1); else if (SIDEWAYS[b.dataset.act] && !e.repeat) act(b.dataset.act, k === 'arrowleft' ? -1 : 1); } else if ((k === 'enter' || k === ' ' || k === 'e') && !e.repeat) { e.preventDefault(); if (b.dataset.act) act(b.dataset.act); }
 }
 function toast(a, b) { $('toast').querySelector('.t1').textContent = a || ''; $('toast').querySelector('.t2').textContent = b || ''; $('toast').style.opacity = 1; toastT = 2.2; }
 function setUI(s) {
@@ -7674,7 +7704,7 @@ function setUI(s) {
   $('done').classList.toggle('hidden', s !== 'done'); document.body.classList.toggle('park', SP || GS); if (TOUCH && BI !== document.body.classList.contains('bia')) { document.body.classList.toggle('bia', BI); $('tFB').innerHTML = BI ? 'STOP' : '↺<small>BACK</small>'; } $('goal').textContent = MODES[MAPID][1]; $('dPts').querySelector('small').textContent = KL ? 'PTS' : 'M'; $('cash').classList.toggle('hidden', !(s === 'play' && KL || s === 'ward' || s === 'pause' && KL));
   $('speedo').classList.toggle('hidden', s !== 'play');
   $('map').classList.toggle('hidden', s !== 'play');
-  WK.f = WK.b = WK.l = WK.r = WK.run = WK.jx = WK.jy = 0; if (s !== 'play') lockMouse(false); else if (BIA.on && BIA.st !== 'down' || GN.on) lockMouse(true); GN.trig = GN.ads = GN.tTrig = 0; if (WK.on && s === 'play') WK.cp0.copy(camera.position);
+  WK.f = WK.b = WK.l = WK.r = WK.run = WK.jx = WK.jy = 0; if (s !== 'play') lockMouse(false); else if (BIA.on && BIA.st !== 'down' || GN.on || !PAD.on && !MP_BOT && !TK.on) lockMouse(true); GN.trig = GN.ads = GN.tTrig = 0; if (WK.on && s === 'play') WK.cp0.copy(camera.position);
   if (s !== 'play') { for (const k in IN) if (typeof IN[k] === 'number') IN[k] = 0; PAD.steer = PAD.tuck = PAD.brake = PAD.flip = 0; PAD.grab = null; }
   if (s === 'pause') { pauseHow(false); tuneShow(); pauseAt(0); }
   AUTO.on = s === 'title' || MP_BOT;   // ?bot=1: a practice rider that rides itself
@@ -7711,7 +7741,7 @@ function topLodge() {
 }
 function whiteOut(fn, ms = 420) { if (moving) return; moving = true; $('fade').style.opacity = 1; const id = MAPID; setTimeout(() => { try { if (ui !== 'title' || fn.any) if (MAPID === id) { fn(); updateChunks(R.p.x, R.p.z, 900, false); updateDecor(R.p.z); } } finally { moving = false; last = performance.now(); $('fade').style.opacity = 0; } }, ms); }
 function headOut() { whiteOut(() => { spawnAt(-34, 0); CAM.snap = true; setUI('play'); dropToast(); }); }   // you've seen the stairs before
-function dropToast() { toast('Drop in', TOUCH ? '◀ ▶ carve · ▼ crouch · POP at the lip' : PAD.on ? 'left stick carve · RT crouch · A pop' : '← → carve · ↓ crouch · Space pop'); toastT = 3.4; }
+function dropToast() { toast('Drop in', TOUCH ? '◀ ▶ carve · ▼ crouch · POP at the lip' : PAD.on ? 'left stick carve · RT crouch · A pop' : 'A D carve · Shift crouch · Space pop'); toastT = 3.4; }
 function kitUp() {   // behind the curtain, and out again dressed for it
   const h = _LH; if (!h || moving) return; WK.f = WK.b = WK.l = WK.r = WK.jx = WK.jy = 0; WK.v.set(0, 0, 0); sfx.play('till', 0.35); whiteOut(() => {
     if (!WK.on) return; WK.bare = false; TOK.kit = 1; TOK.seen = TOK.walked = 2; tokSave(); dressSkier(skier, OUTFIT); WK.parked = h; WK.rack = 1; WK.skis = 0; const [x, z] = hutXZ(h, 8.35, -4.62); R.p.x = x; R.p.z = z; R.prevP.copy(R.p); const c = NPC.list.find(n => n.kind === 'clerk'); if (c) { c.i = 0; c.lx = 8.95; c.lz = -6.5; c.wait = 60; c.face = 0; } WK.yaw = faceOf(h) + 2.84; WK.aim2 = ''; WK.mode = 'brief'; WK.t = 0; WK.line = 0; camCut(); WK.blend = 1; briefShow();
@@ -7735,14 +7765,14 @@ function dropIn() {
   spawnAt(topZ(), 0); CAM.snap = true; setUI('play');
   if (ALT) {   // the goal first, then how
     toast(MODES[MAPID][0], MODES[MAPID][1].replace(/\.$/, '').replace('. ', ' · ')); toastT = 3.2;
-    const how = SP ? TOUCH ? 'ride up a ramp onto a rail · ◀ ▶ balance · POP off' : PAD.on ? 'ride up a ramp onto a rail · left stick balance · A pop off' : 'ride up a ramp onto a rail · ← → balance · Space pop off'
-      : BI ? TOUCH ? '◀ ▶ carve · ▼ tuck · hold STOP at the range' : `${PAD.on ? 'RT' : '↓'} tuck · hold ${PAD.on ? 'LT' : 'S'} to stop at the range` : GS ? TOUCH ? 'pass between the two flags of each gate · ▼ tuck on the flats' : `pass between the two flags of each gate · ${PAD.on ? 'RT' : '↓'} tuck on the flats` : KL ? 'the signs show the way · pick a trail at every split' : 'follow the stakes · pick a line', id = MAPID, n = ++hinted;
+    const how = SP ? TOUCH ? 'ride up a ramp onto a rail · ◀ ▶ balance · POP off' : PAD.on ? 'ride up a ramp onto a rail · left stick balance · A pop off' : 'ride up a ramp onto a rail · A D balance · Space pop off'
+      : BI ? TOUCH ? '◀ ▶ carve · ▼ tuck · hold STOP at the range' : `${PAD.on ? 'RT' : 'Shift'} tuck · hold ${PAD.on ? 'LT' : 'S'} to stop at the range` : GS ? TOUCH ? 'pass between the two flags of each gate · ▼ tuck on the flats' : `pass between the two flags of each gate · ${PAD.on ? 'RT' : 'Shift'} tuck on the flats` : KL ? 'the signs show the way · pick a trail at every split' : 'follow the stakes · pick a line', id = MAPID, n = ++hinted;
     setTimeout(() => { if (hinted === n && MAPID === id && ui === 'play' && toastT <= 0.4 && !(GS && RC.gate)) { toast('', how); toastT = 3; } }, 3000); return;
   }
   const a = 'Drop in';
   if (TOUCH) toast(a, '◀ ▶ carve · ▼ crouch · POP at the lip');
   else {
-    toast(a, PAD.on ? 'left stick carve · RT crouch · A pop' : '← → carve · ↓ crouch · Space pop');
+    toast(a, PAD.on ? 'left stick carve · RT crouch · A pop' : 'A D carve · Shift crouch · Space pop');
     if (PAD.on) setTimeout(() => { if (PAD.on && sfx.on && sfx.ctx?.state === 'suspended') toast('No sound yet', 'click the screen once to turn it on'); }, 2600);
   }
 }
@@ -7933,9 +7963,15 @@ for (const t of ['keydown', 'pointerdown']) addEventListener(t, () => { padMode(
 /* ============================================================== on foot. Kick the skis off, put them on your shoulder and walk:
    you go where the camera's looking, he turns to face the way he's going, and whatever you could do here is offered as you get to it. */
 const WK = { on: false, mode: '', t: 0, v: new V3(), vy: 0, up: false, yaw: 0, turn: 0, cy: 0, cp: 0.12, dist: 2.9, rest: 9, want: 0, f: 0, b: 0, l: 0, r: 0, run: 0, jx: 0, jy: 0, jump: false, gait: 0, foot: 0, h: null, inside: false, snow: true, parked: null, seat: null, near: null, act: 0, actT: 0, idle: 0, blend: 1, cp0: new V3(), cq0: new THREE.Quaternion(), eye: new V3(), q: new V3(), lock: 0, tray: 0, skis: 1 };
-const lockMouse = on => { const el = renderer.domElement; try { if (on) { if (!TOUCH && document.pointerLockElement !== el) el.requestPointerLock?.()?.catch?.(() => {}); } else if (document.pointerLockElement) { WK.lock = 1; document.exitPointerLock(); } } catch (e) {} };
-document.addEventListener('pointerlockchange', () => { const el = document.pointerLockElement; if (!el) { if (!WK.lock && (WK.on || BIA.on || GN.on) && ui === 'play' && !GSH.on) setUI('pause'); WK.lock = 0; } });   // Esc lets go of the mouse: that's a pause, like anywhere else
-function walkReset() { if (WK.bare) { WK.bare = false; dressSkier(skier, OUTFIT); } WK.first = false; WK.aim2 = ''; if (WK.on) lockMouse(false); WK.on = false; WK.mode = ''; WK.want = 0; WK.f = WK.b = WK.l = WK.r = WK.run = WK.jx = WK.jy = 0; WK.h = WK.seat = WK.near = WK.parked = null; WK.inside = false; WK.up = false; WK.act = 0; WK.tray = 0; WK.skis = 1; WK.then = 0; for (const L of looseSkis) L.m.visible = false; document.body.classList.remove('foot', 'indoors'); shopShow(false); if (document.body.classList.contains('gear')) closeGear(); if (R.state === 'walk') R.state = 'ride'; }
+const LK = { next: 0, tries: 0, ok: 0, no: false }, wantMouse = () => ui === 'play' && !AUTO.on && !TOUCH && !PAD.on && !GSH.on && !TK.on && !(WK.on && (WK.mode === 'shop' || WK.mode === 'gear'));
+function lockMouse(on) {   // a browser won't hand the mouse back for a second after Esc: try once more, and after that the next key or click gets it
+  const el = renderer.domElement; try {
+    if (!on) { if (document.pointerLockElement) { WK.lock = 1; document.exitPointerLock(); } return; } if (TOUCH || document.pointerLockElement === el || performance.now() < LK.next) return; LK.next = performance.now() + 1500;   // one question at a time
+    el.requestPointerLock?.()?.then?.(() => { LK.next = LK.tries = 0; LK.ok = 1; LK.no = false; if (ui !== 'play') lockMouse(false); }, () => { LK.next = performance.now() + (LK.no ? 5000 : 250); LK.no = !LK.ok && !document.pointerLockElement && LK.tries > 1;   /* some browsers never will: then he just looks where the pointer goes */ if (LK.tries++ < 1) setTimeout(() => { if (wantMouse()) lockMouse(true); }, 1300); });
+  } catch (e) {}
+}
+document.addEventListener('pointerlockchange', () => { const el = document.pointerLockElement; LK.next = 0; if (!el) { for (const k of ['gSafety', 'gTail', 'gJapan', 'gMute']) IN[k] = 0; if (!WK.lock && !AUTO.on && ui === 'play' && !GSH.on) setUI('pause'); WK.lock = 0; } });   // Esc lets go of the mouse: that's a pause, everywhere
+function walkReset() { if (WK.bare) { WK.bare = false; dressSkier(skier, OUTFIT); } WK.first = false; WK.aim2 = ''; if (WK.on) lockMouse(wantMouse()); WK.on = false; WK.mode = ''; WK.want = 0; WK.f = WK.b = WK.l = WK.r = WK.run = WK.jx = WK.jy = 0; WK.h = WK.seat = WK.near = WK.parked = null; WK.inside = false; WK.up = false; WK.act = 0; WK.tray = 0; WK.skis = 1; WK.then = 0; for (const L of looseSkis) L.m.visible = false; document.body.classList.remove('foot', 'indoors'); shopShow(false); if (document.body.classList.contains('gear')) closeGear(); if (R.state === 'walk') R.state = 'ride'; }
 function skisKey() {   // F: skis off, skis on. If you're still moving he pulls up first
   if (ui !== 'play' || AUTO.on || moving) return;
   if (WK.on) { if (WK.bare) return toast('', 'you\'ll want some gear first'); if (WK.mode === 'foot' && !WK.first && _LH?.top && WK.parked && WK.inside) return headOut(); if (WK.mode === 'foot' || WK.mode === 'sit') skisOn(); return; }
@@ -8752,7 +8788,7 @@ let shopI = 0; const barList = DRINKS, shopList = () => WK.bar ? barList : FOODS
 function shopShow(on, bar) { const el = $('shop'); el.classList.toggle('hidden', !on); if (!WK.on) return; if (on) { toastT = 0; $('toast').style.opacity = 0; WK.bar = !!bar; $('shop').querySelector('h2').textContent = bar ? 'The Bar' : cookOf() ? 'The Restaurant' : 'Cabin Kitchen'; shopI = 0; WK.mode = 'shop'; WK.f = WK.b = WK.l = WK.r = WK.jx = WK.jy = 0; camCut(); lockMouse(false); shopDraw(); sfx.play('till', 0.35); const n = bar ? NPC.list.find(q => q.kind === 'bar') : NPC.list[0]; if (n) n.talk = 2; } else if (WK.mode === 'shop') { if (TOK.tray.length) { toast('', `${TOK.tray.length > 1 ? TOK.tray.length + ' things on your tray' : dishName(nextBite(), sideOf(TOK.tray[0]), foodLv(nextBite()))} · grab a seat and dig in`); toastT = 3.5; } WK.mode = 'foot'; WK.cy = faceOf(_LH) + (WK.bar ? Math.PI / 2 : Math.PI); WK.cp = 0.14; camCut(); lockMouse(true); } }
 function shopDraw() {
   $('sTok').textContent = usd(TOK.n); $('sRows').innerHTML = shopList().map((f, i) => { if (f.k > 0) return `<button data-i="${i}" class="${i === shopI ? 'at' : ''}${f.cost > TOK.n ? ' no' : ''}"><em>${f.icon}</em><span><b>${f.name}</b><small>Spins and flips ${pct(f)} · 2 minutes</small></span><strong>${usd(f.cost)}</strong></button>`; const got = onTray(f), lv = foodLv(f) + got, c = foodCost(f), max = c === undefined, o = cookOf(); return `<button data-i="${i}" class="${i === shopI ? 'at' : ''}${!max && c > TOK.n ? ' no' : ''}"><em>${f.icon[o]}</em><span><b>${dishName(f, o, lv)}</b><small>${f.first && !lv ? 'Unlocks front and back flips' : f.grab ? (lv ? got ? f.what : `${f.what} unlocked` : `Unlocks the ${f.what.toLowerCase()}`) : max ? `${f.what} · maxed out` : `${f.what} · level ${lv} → ${lv + 1}`}${got ? ` · ${got} on tray` : ''}</small></span>${pips(f, lv)}<strong>${max ? '✓' : usd(c)}</strong></button>`; }).join('');
-  $('sHint').textContent = WK.bar && !TOK.tray.length ? `${TOUCH ? 'Tap to pick, tap again to drink' : PAD.on ? 'A drink it · B leave' : '↑ ↓ choose · Enter drink it · Esc leave'}` : TOK.tray.length ? `${TOK.tray.length} on your tray · ${TOK.tray.length < TRAY ? 'order more, or leave and find a seat' : 'that\'s all it can hold, find a seat'}` : TOUCH ? 'Tap to pick, tap again to buy' : PAD.on ? 'A buy · B leave' : '↑ ↓ choose · Enter buy · Esc leave';
+  $('sHint').textContent = WK.bar && !TOK.tray.length ? `${TOUCH ? 'Tap to pick, tap again to drink' : PAD.on ? 'A drink it · B leave' : 'W S choose · E drink it · Q leave'}` : TOK.tray.length ? `${TOK.tray.length} on your tray · ${TOK.tray.length < TRAY ? 'order more, or leave and find a seat' : 'that\'s all it can hold, find a seat'}` : TOUCH ? 'Tap to pick, tap again to buy' : PAD.on ? 'A buy · B leave' : 'W S choose · E buy · Q leave';
 }
 function shopMove(d) { shopI = (shopI + d + shopList().length) % shopList().length; sfx.play('tick', 0.25); shopDraw(); $('sRows').children[shopI]?.scrollIntoView({ block: 'nearest' }); }
 function shopKey(k) { if (k === 'arrowup' || k === 'w') shopMove(-1); else if (k === 'arrowdown' || k === 's') shopMove(1); else if (k === 'enter' || k === ' ' || k === 'e') shopBuy(); else if (k === 'escape' || k === 'q') shopShow(false); }
@@ -8799,7 +8835,7 @@ function gshStep(dt) {
 }
 function gshShow(on) {
   if (on === GSH.on || on && (!GSH.near || moving)) return; if (on && WL.n > 0) { toast('', 'he won\'t serve you with patrol on your tail'); toastT = 2.4; return; } if (on) { gunOut(false); GSH.h = GSH.near; GSH.on = true; GSH.i = armed() ? 0 : 2; R.v.set(0, 0, 0); R.speed = 0; for (const k in IN) if (typeof IN[k] === 'number') IN[k] = 0; toastT = 0; $('toast').style.opacity = 0; lockMouse(false); sfx.play('till', 0.35); if (!GSH.m) { GSH.m = new THREE.Mesh(gunGeo(0), gunMat(0)); scene.add(GSH.m); } GSH.m.rotation.set(0, 0, 0); gshDraw(); }
-  else { GSH.on = false; if (WK.on) lockMouse(true); PAD.old = {}; for (let i = 0; i < 16; i++) PAD.old[i] = 1; if (armed() && !TOK.gunned) { toast('', TOUCH ? 'GUN takes it out' : PAD.on ? '▼ on the D-pad takes it out' : 'G takes it out'); toastT = 3.6; } }
+  else { GSH.on = false; if (WK.on || !PAD.on) lockMouse(true); PAD.old = {}; for (let i = 0; i < 16; i++) PAD.old[i] = 1; if (armed() && !TOK.gunned) { toast('', TOUCH ? 'GUN takes it out' : PAD.on ? '▼ on the D-pad takes it out' : 'G takes it out'); toastT = 3.6; } }
   $('gunshop').classList.toggle('hidden', !on); document.body.classList.toggle('gshop', on); IN.pop = false;
 }
 const GSHL = ['p', 'r', ...GUNS.map((_, i) => i)], AMG = {};
@@ -8812,7 +8848,7 @@ const worthSay = c => `${usd(c - TOK.n)} short · ${worth(TP.score) ? 'cash in w
 function gshDraw() {
   const q0 = GSHL[GSH.i], G0 = GUNS[q0]; $('gsTok').textContent = usd(TOK.n); $('gsRows').innerHTML = GSHL.map((q, i) => { const A = AMMO[q], g = A || GUNS[q], got = !A && gunHas(q); return `<button data-i="${i}" class="${i === GSH.i ? 'at' : ''}${got ? ' got' : g.cost > TOK.n ? ' no' : ''}${g.gold ? ' gold' : ''}${q === 'r' ? ' last' : ''}"><span><b>${g.name}</b><small>${A ? `${A.kind} · you have ${TOK.am[q]}` : g.kind}</small></span><strong>${got ? 'Yours' : usd(g.cost)}</strong></button>`; }).join('');
   const bar = (n, v) => `<span>${n}</span><i><u style="width:${Math.round(100 * clamp(v, 0.06, 1))}%"></u></i>`; $('gsStat').innerHTML = G0 ? bar('Power', G0.dmg / 130) + bar('Fire rate', G0.bolt ? 0.08 : Math.min(1, G0.rpm / 1050)) + bar('Accuracy', 1 - G0.ads / 0.0065) + bar('Magazine', G0.mag / 33) : `<b style="grid-column:1/3;font:600 13px/1.4 system-ui;opacity:.8">${q0 === 'p' ? 'Fits the Glocks, the 1911 and the Desert Eagle.' : 'Fits every rifle on the wall.'}</b>`;
-  $('gsHint').textContent = TOUCH ? 'Tap to look, tap again to buy' : PAD.on ? 'A buy · B leave' : '↑ ↓ choose · Enter buy · Esc leave'; if (GSH.m) { GSH.m.geometry = G0 ? gunGeo(q0) : ammoGeo(q0); GSH.m.material = G0?.gold ? gunMat(q0) : GWALL[0] || gunMat(0); }
+  $('gsHint').textContent = TOUCH ? 'Tap to look, tap again to buy' : PAD.on ? 'A buy · B leave' : 'W S choose · E buy · Q leave'; if (GSH.m) { GSH.m.geometry = G0 ? gunGeo(q0) : ammoGeo(q0); GSH.m.material = G0?.gold ? gunMat(q0) : GWALL[0] || gunMat(0); }
 }
 function gshMove(d) { GSH.i = (GSH.i + d + GSHL.length) % GSHL.length; sfx.play('tick', 0.25); gshDraw(); $('gsRows').children[GSH.i]?.scrollIntoView({ block: 'nearest' }); }
 function gshBuy() {
@@ -8830,13 +8866,17 @@ $('gsClose').onclick = () => gshShow(false); $('gsRows').onclick = e => { const 
 /* prompts: one line, only when there's something to do */
 let useKey = null; function promptHud() {
   document.body.classList.toggle('mgon', !!MG.on || MG.hideT > 0);
-  let s = ''; const bq = BI && ui === 'play' && !BIA.on ? biaHere() : null; if (bq) s = R.speed < 3.2 ? TOUCH ? BIA.left[bq.i] < 5 ? `${BIA.left[bq.i]} shots left` : 'Take out your rifle' : `<span><kbd>${PAD.on ? 'X' : 'E'}</kbd> Take out your rifle</span><span><kbd>${PAD.on ? 'RT' : '↓'}</kbd> Ski on</span>` : TOUCH ? 'Hold STOP to shoot here' : `<span><kbd>${PAD.on ? 'LT' : 'S'}</kbd> Stop here to shoot</span>`; else if (ui === 'play' && !AUTO.on && WK.on && WK.mode !== 'shop' && WK.mode !== 'gear' && WK.mode !== 'brief' && WK.mode !== 'sip') { const k = (a, b) => TOUCH ? '' : `<kbd>${PAD.on ? b : a}</kbd> `, o = []; if (WK.near) o.push((WK.near.k === 'no' ? '' : k('E', 'X')) + WK.near.say); if (WK.mode === 'sit' && WK.near && WK.near.k !== 'stand') o.push(k('Space', 'A') + 'Stand up'); if (WK.mode === 'foot' && WK.snow && (!WK.parked || WK.near?.k === 'unpark') && !WK.up) o.push(k('F', '▲') + 'Skis on'); if (WK.mode === 'foot' && WK.inside && WK.parked && !WK.first && WK.h?.top) o.push(k('F', '▲') + 'Straight to the slope'); s = TOUCH ? WK.near ? WK.near.say : '' : o.map(q => `<span>${q}</span>`).join(''); }
+  let s = ''; const bq = BI && ui === 'play' && !BIA.on ? biaHere() : null; if (bq) s = R.speed < 3.2 ? TOUCH ? BIA.left[bq.i] < 5 ? `${BIA.left[bq.i]} shots left` : 'Take out your rifle' : `<span><kbd>${PAD.on ? 'X' : 'E'}</kbd> Take out your rifle</span><span><kbd>${PAD.on ? 'RT' : 'Shift'}</kbd> Ski on</span>` : TOUCH ? 'Hold STOP to shoot here' : `<span><kbd>${PAD.on ? 'LT' : 'S'}</kbd> Stop here to shoot</span>`; else if (ui === 'play' && !AUTO.on && WK.on && WK.mode !== 'shop' && WK.mode !== 'gear' && WK.mode !== 'brief' && WK.mode !== 'sip') { const k = (a, b) => TOUCH ? '' : `<kbd>${PAD.on ? b : a}</kbd> `, o = []; if (WK.near) o.push((WK.near.k === 'no' ? '' : k('E', 'X')) + WK.near.say); if (WK.mode === 'sit' && WK.near && WK.near.k !== 'stand') o.push(k('Space', 'A') + 'Stand up'); if (WK.mode === 'foot' && WK.snow && (!WK.parked || WK.near?.k === 'unpark') && !WK.up) o.push(k('F', '▲') + 'Skis on'); if (WK.mode === 'foot' && WK.inside && WK.parked && !WK.first && WK.h?.top) o.push(k('F', '▲') + 'Straight to the slope'); s = TOUCH ? WK.near ? WK.near.say : '' : o.map(q => `<span>${q}</span>`).join(''); }
   if (!s && GSH.near && !GSH.on && ui === 'play' && !AUTO.on) s = TOUCH ? R.speed < 6 ? 'Gun shop' : 'Gun shop · hold BACK to stop' : R.speed < 6 ? `<span><kbd>${PAD.on ? 'X' : 'E'}</kbd> Look at the guns</span>` : `<span><kbd>${PAD.on ? 'LT' : 'S'}</kbd> Stop at the gun shop</span>`; { const slow = TOUCH && ui === 'play' && R.state === 'ride' && R.speed < 5; if (document.body.classList.contains('slow') !== slow) document.body.classList.toggle('slow', slow); }
   if (s !== useKey) { useKey = s; document.body.classList.toggle('atshop', !!GSH.near && !!s); $('use').innerHTML = s; $('use').style.opacity = s ? 1 : 0; if (TOUCH) { $('tUse').style.display = s && !(bq && s.startsWith('Stop')) ? 'flex' : 'none'; $('tUse').textContent = bq ? 'RIFLE' : 'USE'; } }
 }
-const KEYMAP = { arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down', w: 'flipF', s: 'flipB', e: 'gMute', q: 'gJapan', d: 'gSafety', a: 'gTail' };
+/* left hand: A D carve and spin, W S flip (and on the snow push and stop), Shift crouches, Space pops, Q E grab. Right hand: look, and two more grabs.
+   The arrow keys still ride as they always did, with Z and C for the grabs that sit on the mouse. */
+const KEYMAP = { a: 'left', d: 'right', arrowleft: 'left', arrowright: 'right', arrowup: 'up', arrowdown: 'down', shift: 'tuck', w: 'flipF', s: 'flipB', e: 'gMute', q: 'gJapan', c: 'gSafety', z: 'gTail' };
+const menuWay = k => ({ w: 'arrowup', s: 'arrowdown', a: 'arrowleft', d: 'arrowright' })[k] || k;   // menus go by either hand
 addEventListener('keydown', e => {
-  const k = e.key.toLowerCase();
+  let k = (e.key || '').toLowerCase(); if (e.shiftKey && /^Digit\d$/.test(e.code)) k = e.code[5];   // picking a gun while crouched
+  if (ui === 'play' && e.metaKey) return; if ((ui !== 'play' || wardOpen()) && !e.metaKey && !e.ctrlKey) k = menuWay(k);
   if (wardOpen()) { if ((k === 'enter' || k === ' ') && WD.trial) { e.preventDefault(); if (!e.repeat) wBuy(); return; } const a = { arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] }[k]; if (a) { e.preventDefault(); wMove(...a); } else if (k === 'q' || k === 'e') wTab(WD.tab + (k === 'q' ? -1 : 1)); else if (k === 'escape' || k === 'c') { e.preventDefault(); closeWard(); } return; }
   if (ui === 'title') { if (k === 'c' || atWard && (k === 'enter' || k === ' ')) { e.preventDefault(); if (!e.repeat) openWard(); } else if (k === 'enter' || k === ' ') { e.preventDefault(); if (!e.repeat) startRun(); } else if (/^arrow/.test(k)) { e.preventDefault(); if (!moving) menuMove({ arrowleft: -1, arrowright: 1 }[k] || 0, { arrowup: -1, arrowdown: 1 }[k] || 0); } return; }
   if (ui === 'done') { if (k === 'r' || k === 'enter' || k === ' ') { e.preventDefault(); if ((GS ? RC : PK).doneT > 0.6 && !e.repeat) act('restart'); } else if (k === 'escape') act('menu'); return; }
@@ -8844,12 +8884,12 @@ addEventListener('keydown', e => {
   if (ui === 'pause') return pauseKey(k, e);
   if (GSH.on && ui === 'play') return void gunKey(k, e);
   if (k === 'escape' || k === 'p') { e.preventDefault(); setUI('pause'); return; }
-  if (ui !== 'play') return;
-  if (gunKey(k, e)) return; if (k === 'r') { act('restart'); return; } if (k === 'f') { e.preventDefault(); if (!e.repeat) skisKey(); return; } if (WK.on) { padMode(false); return footKey(k, true, e); }
+  if (ui !== 'play') return; if (wantMouse()) lockMouse(true);
+  if (gunKey(k, e)) return; if (k === 'r') { e.preventDefault(); if (!e.repeat) KS.top = 1e-4; return; } if (k === 'f') { e.preventDefault(); if (!e.repeat) skisKey(); return; } if (WK.on) { padMode(false); return footKey(k, true, e); }
   if (BI && k === 'e') { e.preventDefault(); if (e.repeat || biaUse()) return; } if (BIA.on) { padMode(false); if (k === ' ' || k === 'enter') { e.preventDefault(); if (!e.repeat) biaFire(); return; } if (k === 'shift') { BIA.hold = 1; return; } if (!/^arrow/.test(k)) return; }
-  if (k === ' ') { e.preventDefault(); if (!e.repeat) IN.pop = true; return; }
+  if (k === ' ') { e.preventDefault(); if (!e.repeat) { IN.pop = true; IN.lay = R.state === 'air' && R.airT > 0.25 ? 1 : 0; } return; }   // popped already: a second press stretches him out
   const m = KEYMAP[k]; if (!m) return;
-  e.preventDefault(); if (!e.repeat) tapGrab(m); IN[m] = 1;   // (↓ tucks on the snow and back-flips in the air)
+  e.preventDefault(); if (!e.repeat) { tapGrab(m); if (m === 'left' || m === 'right') KS.last = m === 'left' ? 1 : -1; } KS.down[k] = 1; IN[m] = 1;
 });
 // Touch controls: hold ◀ ▶ to carve/spin, ▼ crouch (back-flip tuck in the air), POP at the lip, ⟳ ⟲ flips, GRAB in the air.
 if (TOUCH) {
@@ -8871,23 +8911,23 @@ if (TOUCH) {
   document.addEventListener('gesturestart', e => e.preventDefault());
 }
 addEventListener('keyup', e => {
-  const k = e.key.toLowerCase(); if (k === 'shift') BIA.hold = 0; if (FOOTKEY[k]) WK[FOOTKEY[k]] = 0; const m = KEYMAP[k]; if (!m) return;
-  IN[m] = 0;
+  const k = (e.key || '').toLowerCase(); if (k === 'shift') BIA.hold = 0; if (k === ' ') IN.lay = 0; if (k === 'r' && KS.top) { KS.top = 0; if (ui === 'play') { toast('', 'hold R to go back to the top'); toastT = 1.4; } } delete KS.down[k]; if (FOOTKEY[k]) WK[FOOTKEY[k]] = 0; const m = KEYMAP[k]; if (!m) return;
+  if (!Object.keys(KS.down).some(q => KEYMAP[q] === m)) IN[m] = 0;   // two keys can mean the same thing
 });
 {   // rifle up: moving the mouse (or a finger on the trackpad) moves the sights, a click shoots. On a phone, drag anywhere
   const el = renderer.domElement; let id = null, lx = 0, ly = 0;
   el.addEventListener('pointerdown', e => { if (!BIA.on || ui !== 'play') return; e.preventDefault(); if (e.pointerType === 'touch' || TOUCH) { if (id === null) { id = e.pointerId; lx = e.clientX; ly = e.clientY; try { el.setPointerCapture(id); } catch (q) {} } return; } if (document.pointerLockElement !== el) lockMouse(true); if (e.button === 2) BIA.hold = 1; else if (!e.button) biaFire(); });
-  addEventListener('pointermove', e => { if (!BIA.on || ui !== 'play') return; if (id !== null) { if (e.pointerId === id) { biaMove(e.clientX - lx, e.clientY - ly, 0.85); lx = e.clientX; ly = e.clientY; } } else if (e.pointerType !== 'touch') biaMove(clamp(e.movementX, -160, 160), clamp(e.movementY, -160, 160)); });
+  addEventListener('pointermove', e => { if (!BIA.on || ui !== 'play') return; if (id !== null) { if (e.pointerId === id) { biaMove(e.clientX - lx, e.clientY - ly, 0.85); lx = e.clientX; ly = e.clientY; } } else if (e.pointerType !== 'touch') biaMove(mouseBy(e.movementX), mouseBy(e.movementY)); });
   for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === id) id = null; if (e.button === 2) BIA.hold = 0; }); el.addEventListener('contextmenu', e => { if (BIA.on) e.preventDefault(); });
 }
 {   // on foot: click to take hold of the mouse, or drag; a finger on the left half is the stick, on the right it looks around
   const el = renderer.domElement, T = { st: null, lk: null, x: 0, y: 0, lx: 0, ly: 0 };
   el.addEventListener('pointerdown', e => { if (!WK.on || ui !== 'play' || e.button > 0) return; try { el.setPointerCapture(e.pointerId); } catch (q) {} if (TOUCH && e.clientX < innerWidth * 0.42 && T.st === null) { T.st = e.pointerId; T.x = e.clientX; T.y = e.clientY; const k = $('tStick'); k.style.left = T.x + 'px'; k.style.top = T.y + 'px'; k.style.opacity = 1; } else if (T.lk === null) { T.lk = e.pointerId; T.lx = e.clientX; T.ly = e.clientY; if (WK.mode !== 'shop') lockMouse(true); } });
-  addEventListener('pointermove', e => { if (!WK.on || ui !== 'play') return; if (document.pointerLockElement === el) { walkTurn(clamp(e.movementX, -140, 140) * 0.0024, clamp(e.movementY, -140, 140) * 0.0020); return; }
+  addEventListener('pointermove', e => { if (!WK.on || ui !== 'play') return; if (document.pointerLockElement === el) { walkTurn(mouseBy(e.movementX) * 0.0024, mouseBy(e.movementY) * 0.0020); return; }
     if (e.pointerId === T.st) { const dx = e.clientX - T.x, dy = e.clientY - T.y, d = Math.hypot(dx, dy), m = Math.min(1, d / 52), k = d ? m / d : 0; WK.jx = dx * k; WK.jy = dy * k; WK.run = d > 74 ? 1 : 0; $('tStick').firstElementChild.style.transform = `translate(${dx * k * 38}px,${dy * k * 38}px)`; } else if (e.pointerId === T.lk) { const s = TOUCH ? 0.0062 : 0.0046; walkTurn((e.clientX - T.lx) * s, (e.clientY - T.ly) * s * 0.8); T.lx = e.clientX; T.ly = e.clientY; } });
   for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === T.st) { T.st = null; WK.jx = WK.jy = WK.run = 0; $('tStick').style.opacity = 0; $('tStick').firstElementChild.style.transform = ''; } if (e.pointerId === T.lk) T.lk = null; });
 }
-addEventListener('blur', () => { BIA.hold = BIA.touch = 0; for (const k in IN) if (typeof IN[k] === 'number') IN[k] = 0; if (ui === 'play') setUI('pause'); });
+addEventListener('blur', () => { KS.down = {}; KS.top = 0; BIA.hold = BIA.touch = 0; for (const k in IN) if (typeof IN[k] === 'number') IN[k] = 0; if (ui === 'play') setUI('pause'); });
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
 /* ============================================================== the camera: the scene is drawn in real light levels, then
@@ -9157,7 +9197,7 @@ function updateSpeedGauge() {
   el.querySelector('.mk').style.left = pos(v);
   el.querySelector('.v').textContent = `at the lip ${kmh(v)} · ideal ${kmh(w.ideal)} km/h`;
   const s3 = el.querySelector('.s3'), mk = el.querySelector('.mk');
-  if (v < w.min) { s3.textContent = PAD.on ? 'too slow · RT crouch for speed' : 'too slow · ↓ crouch for speed'; s3.style.color = '#ffd27a'; mk.style.borderTopColor = '#ffd27a'; }
+  if (v < w.min) { s3.textContent = PAD.on ? 'too slow · RT crouch for speed' : 'too slow · Shift crouch for speed'; s3.style.color = '#ffd27a'; mk.style.borderTopColor = '#ffd27a'; }
   else if (v > w.max) { s3.textContent = 'too fast · hockey stop to slow down'; s3.style.color = '#ff8f7a'; mk.style.borderTopColor = '#ff8f7a'; }
   else { s3.textContent = (Math.abs(v - w.ideal) < 0.12 * (w.max - w.min) ? 'perfect' : 'on speed') + ' · pop at the lip'; s3.style.color = '#8ff0b0'; mk.style.borderTopColor = '#8ff0b0'; }
   if (!SPD.shown) { el.style.opacity = 1; SPD.shown = true; }

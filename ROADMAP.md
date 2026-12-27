@@ -181,3 +181,10 @@ Modes 1–3 need rooms or matches; modes 1 and 2 also need a 1v1 lobby. Mode 4 n
 - **Halfpipe and quarter pipes:** the wall always launches you, and landing keeps whichever way you're facing. Regular jumps still line you up as before.
 - **Signs:** each trailhead banner stands across its own trail, square to it and level with the ground there; banners read from both sides.
 - **Not play-tested by a person yet:** robbery payouts, how fast patrol arrives (about 7 to 10 s), pipe feel, crowd size on the jump lines.
+
+## Keyboard and mouse, one hand each (Dec 27, 2026)
+
+- Steering moved from the arrows to A D, crouch to Shift, and two grabs to the mouse buttons, so the left hand rides and the right hand looks, like the two sticks on a controller. The arrow keys still ride.
+- The mouse is held while you ride (Esc lets go and pauses). Browsers that refuse to hold it fall back to following the pointer.
+- W is the poles below about 25 km/h and a front flip in the air. A press that started as a push never turns into a flip off the next lip.
+- Back to the top is now hold R, because R sits next to E.

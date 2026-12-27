@@ -18,6 +18,22 @@ Choose a 2D line from the level select, or open `classic.html?map=line|copper|bi
 
 **Giant jump courses.** The Kicker Line map has oversized jump courses spread down the mountain: a snow crown to jump through, wing-shaped takeoffs, cones, a big snow donut you can ski up and over, and gaps over trees, over chairlifts and over other jumps. In the crossing jump lines (Spaghetti Junction, Double Trouble, Crossfire) two trails weave back and forth, and where they cross both have a giant kicker, so you can meet other skiers, or hit them, in mid air. The jumps are shaped for about 70 to 90 km/h at the lip; the speed bar on the way in shows the right speed for each.
 
+**Keyboard and mouse.** Left hand on the keys, right hand on the mouse.
+
+| | Keys and mouse |
+| --- | --- |
+| Carve, spin, balance on a rail | A D |
+| Crouch, tuck in the air | hold Shift |
+| Pop | Space |
+| Stretch out in the air | hold Space again once you're up |
+| Push with your poles (when slow), front flip in the air | W |
+| Hockey stop, back flip in the air | S |
+| Grabs, hold in the air | left click safety, right click tail, E mute, Q japan |
+| Look around, look ahead again | move the mouse, middle click |
+| Back to the top | hold R |
+
+A tap on A or D leans halfway and a hold goes all the way over. The mouse looks around freely and swings back downhill by itself when you leave it alone. Mouse speed is in the pause menu. The arrow keys still work: left and right carve, down crouches, up pushes, with C and Z for the safety and tail grabs. Menus take W A S D and Space too.
+
 **Pole pushes.** Push with your poles (↑ or W, LB on a controller, PUSH on a phone) to get going from slow speeds. It helps a lot from a standstill and hardly at all once you're up to speed.
 
 **Gun shops.** Small wooden shacks beside the far back trails, brown houses on the mini map. Two in each region, the first about 1,080 m down. Pistols from $250, rifles from $1,000 to $5,000 for the gold SCAR. Guns work on the Kicker Line map only. Once you own one, there are no children on the hill. The shacks also sell pistol and rifle rounds; a new gun comes with two spare magazines, and guns of one type share the same supply. They work inside the lodges too.
