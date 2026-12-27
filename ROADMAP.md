@@ -162,3 +162,12 @@ Modes 1–3 need rooms or matches; modes 1 and 2 also need a 1v1 lobby. Mode 4 n
 - **Bumps:** off the built takeoffs, the snow is felt over a ski length (`snowUnder`) and the legs can only push the body so hard (`LEGS`, `R.bv`), so short sharp bumps no longer fire you off at odd angles. You leave the snow when it falls away faster than you can (`flies`). Kickers, ramps, pipes and boxes ride as shaped (`built`), so the ideal-speed popup still holds.
 - **Grabs:** each entry in `GRABS` is now a full pose (hips, twist, both skis, both arms, knees, body tilt) with no special cases in `poseSkier`. The tilt is drawn only; the flight and landing don't use it.
 - **Dials:** the mini map draws the real hill (`topoTile`: shading, 10 m contour lines, trees) one 64 m square a frame, under a turning compass ring.
+
+## Giant courses, poles, guns and ski patrol (Dec 27, 2026)
+
+- **Courses:** giant jump courses, braided jump lines and links are part of the region layout (`BCL`), with their own trail kinds; shops stand on levelled `S.pads`.
+- **Poles:** the push fades out with speed, so it never changes the ride at pace.
+- **Guns:** `GUNS` is the table (price, fire rate, scope), `GN` the state, `gunRay` the hit test. Owned guns are saved with the gear list as `gun_<id>`.
+- **Patrol:** `WL` holds the stars and the chase; `COPV` is patrol speed per star level. Local to each player, not shared over multiplayer.
+- **Getting away:** each star level has a fixed number of officers, and they tire in a long chase. In tests: 18 m/s loses 1 or 2 stars, 25 m/s loses 3 (about 50 s), 33 m/s loses 5 (about 72 s). Slower than that, you're caught.
+- **Not play-tested by a person yet:** chase difficulty and gun feel.

@@ -7,16 +7,15 @@ import crypto from 'node:crypto';
 
 const PORT = +process.argv[2] || 8777, ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const MAX_PLAYERS = 4;
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' };
 
 const server = http.createServer((req, res) => {
-  const url = decodeURIComponent(req.url.split('?')[0]);
+  const url = req.url.split('?')[0];
   if (url === '/mp.json') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify({ ws: '/ws', players: clients.size })); }
-  const file = path.join(ROOT, url === '/' ? 'index.html' : url);
-  if (!file.startsWith(ROOT + path.sep) || /[\\/](backup|tools|mp|\.git)[\\/]/.test(file.slice(ROOT.length))) { res.writeHead(404); return res.end(); }
+  if (url !== '/' && url !== '/index.html') { res.writeHead(404); return res.end('not found'); }   // the link is public: the game is one page, and nothing else in this folder is handed out
+  const file = path.join(ROOT, 'index.html');
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404); return res.end('not found'); }
-    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' });
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
     res.end(buf);
   });
 });

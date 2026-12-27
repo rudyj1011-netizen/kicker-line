@@ -16,6 +16,20 @@ Choose a 2D line from the level select, or open `classic.html?map=line|copper|bi
 
 **Lodges and upgrades.** You start with a 180 from standing, a 360 off a jump, and no flips or grabs. At a lodge, the coach at the left end of the counter pays $1 for every 500 points you bring in, and the first time you reach each lodge pays $25. Dollars buy food (upgrades), clothes and skis. Lodges stand along the Kicker Line run (a sign on the trail comes first, and they are the red houses on the mini map). Press **F** to take your skis off and carry them on your shoulder, park them on the rack outside with **E** (**X** on a controller), then walk in. You can walk in with your skis, but you can't order, shop or sit until they're parked. Spend dollars on food, a better dish at every level. Glass lodges do fine dining: steak for spin speed ($30 flat iron to $200 A5 wagyu), lobster for flips ($45 to $280), truffle pasta for steez ($35 to $220), and oysters, tuna tartare, duck confit and omakase sushi for the safety, mute, tail and japan grabs ($20 to $55). Wooden lodges do comfort food at the same prices: barbecue, fondue, stews, nachos, a cheeseburger, fried chicken and prime rib. Either one unlocks the same thing. One tray holds up to six things; sit down once and they get eaten in a row. Take your tray to a table with **E**; friends on the server can sit down with you. Skis also come off in Backcountry.
 
+**Giant jump courses.** The Kicker Line map has oversized jump courses spread down the mountain: a snow crown to jump through, wing-shaped takeoffs, cones and rings, and gaps over trees, over chairlifts and over other jumps. Jump lines twist round each other and cross at intersections (Spaghetti Junction, Double Trouble, Crossfire). The jumps are shaped for about 70 to 90 km/h at the lip; the speed bar on the way in shows the right speed for each.
+
+**Pole pushes.** Push with your poles (↑ or W, LB on a controller, PUSH on a phone) to get going from slow speeds. It helps a lot from a standstill and hardly at all once you're up to speed.
+
+**Gun shops.** Small wooden shacks beside the far back trails, brown houses on the mini map. Two in each region, the first about 1,080 m down. Pistols from $250, rifles from $1,000 to $5,000 for the gold SCAR. Guns work on the Kicker Line map only. Once you own one, there are no children on the hill.
+
+| | Out / away | Aim | Fire | Zoom or scope | Reload | Swap |
+| --- | --- | --- | --- | --- | --- | --- |
+| Keyboard and mouse | G | mouse | click | right click | R | 1-9 or wheel |
+| Controller | D-pad down | right stick | RT | LT | X | D-pad left / right |
+| Phone | GUN | drag | SHOOT | AIM | | |
+
+**Ski patrol.** Shooting people brings one to five stars and ski patrol after you. Get well clear of them and stay clear to lose the stars. If they catch you, you lose all your points and dollars, and keep your clothes, upgrades and guns. In multiplayer each player has their own patrol.
+
 **Pause menu.** Once you own spin or flip levels, sliders in the pause menu turn them down (and back up) whenever you like. Controls has its own page there, for keyboard, controller or phone, whichever you're using.
 
 **First or third person.** The View switch is right under Resume in the pause menu: left is 1st person, right is 3rd, on the stick, D-pad or arrow keys. A, Enter or a click works too. First person puts you behind the goggles everywhere: carving, spins and flips, rails, walking round the lodges. Crashes and the shops show you from outside, then you're back in your own view. The game remembers your choice.
