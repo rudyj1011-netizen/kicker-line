@@ -9,6 +9,14 @@ This file is the plan for the game's next modes, set by the game's owner in Dece
 - **Riding feel is sacred.** Don't change how riding feels (carving, pop, air, landing physics) as a side effect of mode work.
 - **Minimal HUD.** No HUD beyond the minigame popups, the kicker speed gauge, and anything a mode below explicitly asks for, such as mode 4's distance counter.
 
+## Smoothness (built Dec 27, 2026)
+
+- **Rule: nothing gets built in one go while riding.** Builders of lodges, lifts, signs, snow, trees and skiers are generators: `yield` means "may be put down here", `yield 1` means "not before the next frame". `jobAdd(it, priority)` queues one, `jobsRun(ms)` works through the queue each frame, `jobEnd` finishes one now, `allOf(it)` runs one to the end.
+- **Shared temporaries** (`_eu`, `_m4` and so on) must not be relied on across a `yield`.
+- **Graphics card:** `warm(o)` readies shaders and textures before something is shown, `inTurn` reveals a building piece by piece, `warmUp` does the things met later while the title is up, and `keepShaders` stops finished shaders being thrown away.
+- **Canvases painted during a ride** use `CPU` (`willReadFrequently`), or the page waits for the graphics card.
+- **Regions** are laid out ahead by `klAhead`. The world they make is the same as before.
+
 ## First person view (built Dec 25, 2026)
 
 - **What:** View in the pause menu switches between 3rd and 1st person on every map. Saved in the browser (`kickerline3d_view`).
@@ -143,7 +151,7 @@ Rebuilt from scratch as the owner asked: "one mega infinite playground". Map id 
 - `mp/server.mjs` is a dependency-free Node WebSocket relay that also serves the game.
 - It's capped at 4 riders, with no rooms, matches or spectating.
 - Every client gets the same map from the shared `SEED`.
-- Other riders render as full skier models, posed from the inputs they send at 15 Hz.
+- Other riders render as full skier models, posed by the same code as the player on every frame drawn. Riders send 30 times a second with a time stamp (`T`), pose inputs only when they change and everything once a second. `mpHear` keeps a short buffer; `mpTick` plays it back 40 to 300 ms behind, depending on how uneven the connection is, and carries on briefly when a message is late. Old clients and `mp/bot.mjs` still work.
 - It's run from the owner's computer through a temporary Cloudflare quick tunnel, whose link changes on every restart.
 - The GitHub Pages copy is single-player.
 

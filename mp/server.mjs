@@ -27,7 +27,7 @@ function frame(text) {   // server -> client text frame (unmasked)
   const head = n < 126 ? Buffer.from([0x81, n]) : n < 65536 ? Buffer.from([0x81, 126, n >> 8, n & 255]) : null;
   return head ? Buffer.concat([head, data]) : null;
 }
-function broadcast(from, text) { const f = frame(text); if (!f) return; for (const s of clients.keys()) if (s !== from && !s.destroyed) s.write(f); }
+function broadcast(from, text) { const f = frame(text); if (!f) return; for (const s of clients.keys()) if (s !== from && !s.destroyed && s.writableLength < 60000) s.write(f); }   // (somebody whose line is stuck misses a few, instead of getting them all late)
 
 server.on('upgrade', (req, socket) => {
   if (req.url.split('?')[0] !== '/ws' || clients.size >= MAX_PLAYERS) return socket.destroy();
@@ -59,6 +59,6 @@ server.on('upgrade', (req, socket) => {
   const bye = () => { if (!clients.delete(socket)) return; broadcast(null, JSON.stringify({ t: 'bye', id: me.id })); console.log(`player ${me.id} left (${clients.size} online)`); };
   socket.on('close', bye); socket.on('error', bye);
 });
-// Riders send 15 times a second. One silent for 20 s is gone (closed tab, dead tunnel link): free the slot.
+// Riders send 30 times a second. One silent for 20 s is gone (closed tab, dead tunnel link): free the slot.
 setInterval(() => { const t = Date.now(); for (const [s, me] of clients) if (t - me.seen > 20000) { s.destroy(); s.emit('close'); } }, 5000);
 server.listen(PORT, () => console.log(`Kicker Line multiplayer on http://localhost:${PORT}  (max ${MAX_PLAYERS} riders)`));
