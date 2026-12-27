@@ -171,3 +171,13 @@ Modes 1–3 need rooms or matches; modes 1 and 2 also need a 1v1 lobby. Mode 4 n
 - **Patrol:** `WL` holds the stars and the chase; `COPV` is patrol speed per star level. Local to each player, not shared over multiplayer.
 - **Getting away:** each star level has a fixed number of officers, and they tire in a long chase. In tests: 18 m/s loses 1 or 2 stars, 25 m/s loses 3 (about 50 s), 33 m/s loses 5 (about 72 s). Slower than that, you're caught.
 - **Not play-tested by a person yet:** chase difficulty and gun feel.
+
+## Lodge people, ammo, falls and weaving jump lines (Dec 27, 2026)
+
+- **Lodge people:** `folkGrid` cuts each lodge floor into squares and `folkField` finds the way round the furniture. `folkAct` is what each person does (`n.mood`: hands, duck, cower, flee, return, or `n.trip` for an errand). `talkTree` holds the conversations, `robGo` the robberies, `footCops` the officers who come in on foot.
+- **Falls:** `ragMake` / `ragStep` is a 13-point body with limb limits, used for shot skiers, lodge people, patrol and mid-air crashes. It goes to sleep once it lies still.
+- **Ammo:** `TOK.am` holds the spare pistol and rifle rounds, `TOK.mags` what is left in each gun.
+- **Jump lines:** `klWeave` lays two strands that cross four times, `klBraid` puts the kickers on them. `jumpLine` marks trails where other skiers do tricks (`flyTrick`).
+- **Halfpipe and quarter pipes:** the wall always launches you, and landing keeps whichever way you're facing. Regular jumps still line you up as before.
+- **Signs:** each trailhead banner stands across its own trail, square to it and level with the ground there; banners read from both sides.
+- **Not play-tested by a person yet:** robbery payouts, how fast patrol arrives (about 7 to 10 s), pipe feel, crowd size on the jump lines.
