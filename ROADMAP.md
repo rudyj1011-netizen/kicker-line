@@ -185,7 +185,7 @@ Modes 1–3 need rooms or matches; modes 1 and 2 also need a 1v1 lobby. Mode 4 n
 - **Lodge people:** `folkGrid` cuts each lodge floor into squares and `folkField` finds the way round the furniture. `folkAct` is what each person does (`n.mood`: hands, duck, cower, flee, return, or `n.trip` for an errand). `talkTree` holds the conversations, `robGo` the robberies, `footCops` the officers who come in on foot.
 - **Falls:** `ragMake` / `ragStep` is a 13-point body with limb limits, used for shot skiers, lodge people, patrol and mid-air crashes. It goes to sleep once it lies still.
 - **Ammo:** `TOK.am` holds the spare pistol and rifle rounds, `TOK.mags` what is left in each gun.
-- **Jump lines:** `klWeave` lays two strands that cross four times, `klBraid` puts the kickers on them. `jumpLine` marks trails where other skiers do tricks (`flyTrick`).
+- **Jump lines:** `klWeave` lays the two strands, `klBraid` puts the kickers on them (rebuilt Dec 28, see below). `jumpLine` marks trails where other skiers do tricks (`flyTrick`).
 - **Halfpipe and quarter pipes:** the wall always launches you, and landing keeps whichever way you're facing. Regular jumps still line you up as before.
 - **Signs:** each trailhead banner stands across its own trail, square to it and level with the ground there; banners read from both sides.
 - **Not play-tested by a person yet:** robbery payouts, how fast patrol arrives (about 7 to 10 s), pipe feel, crowd size on the jump lines.
@@ -196,3 +196,11 @@ Modes 1–3 need rooms or matches; modes 1 and 2 also need a 1v1 lobby. Mode 4 n
 - The mouse is held while you ride (Esc lets go and pauses). Browsers that refuse to hold it fall back to following the pointer.
 - W is the poles below about 25 km/h and a front flip in the air. A press that started as a push never turns into a flip off the next lip.
 - Back to the top is now hold R, because R sits next to E.
+
+## Crossing jump lines, redrawn (Dec 28, 2026)
+
+- **Three layouts**, drawn by hand on a board and baked into `WEAVES`; `klWeaveOf(n)` deals them in turn: four crossings, three crossings with more little jumps between, and an all-giant one with three. Crossings are 75 to 96 degrees.
+- **Turned jumps** (`f.yw`): these kickers point along their trail, not straight down the hill. Never read `f.x` / `f.z0` on them directly; ask `kU` (along), `kS` (across), `kX` / `kZ` (a spot on it), `kH` (snow along the middle), `kA` / `kB` (reach down the hill).
+- They have their own snow mesh, turned with them (`turnParts`, `turnGeo`), and the hill's own mesh ducks underneath.
+- **Sizes** are in `TURN`; `weaveV` works out the speed you'll have, `turnJump` places the lip so the crossing falls where the drawing says in the flight. The trail is cut level across its width where it cuts across the hill (`bcFinish`).
+- **Around them:** neighbouring trails are pushed out, chairlift cables keep clear of the flight paths (`underTurn`), other skiers time a crossing just ahead of or behind whoever is coming the other way.

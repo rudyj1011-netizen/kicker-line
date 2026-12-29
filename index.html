@@ -602,6 +602,7 @@ function bcFinish(e) {   // once the lines have made room for each other
   for (let i = 0; i <= L; i++) {
     const at = j => (e.x[Math.min(L, j + 2)] - e.x[Math.max(0, j - 2)]) / (Math.min(L, j + 2) - Math.max(0, j - 2)), lean = at(i);
     const a = Math.max(0, i - 5), b = Math.min(L, i + 5); e.bk[i] = clamp(-(at(b) - at(a)) / (b - a) * (e.type === 'slalom' ? 6 : 3.4), -0.2, 0.2) * sstep(0, 25, i) * (1 - sstep(L - 25, L, i));
+    if (e.weave) e.bk[i] -= (bcNet(e.z0 + i) - (e.o[Math.min(L, i + 2)] - e.o[Math.max(0, i - 2)]) / (Math.min(L, i + 2) - Math.max(0, i - 2))) * lean / (1 + lean * lean);   // cut level across its width, the way a cat track is, however far across the hill it's heading
     e.w[i] *= Math.hypot(1, lean);
     e.m[i] = e.link ? sstep(0, 34, i) * (1 - sstep(L - 34, L, i)) + 1e-6 : lerp(1 / e.A.out.length, 1, sstep(0, 90, i)) * lerp(1, 1 / e.B.into, sstep(L - 90, L, i));
   }
@@ -681,7 +682,7 @@ function bcSegment(k) {
   bcTo(z1 + 40);
   const hard = []; for (const S of BCL) { if (S.zb < z0 - 160 || S.za > z1 + 40) continue; for (const e of S.all) for (const f of e.feats) {
     if (f.z0 >= z0 && f.z0 < z1) F.push(f);
-    if (f.type === 'boulders') { if (f.z0 > z0 - 14 && f.z0 < z1 + 14) hard.push(f); } else if (f.z0 < z1 && f.z0 + f.len >= z0) snow.push(f);
+    if (f.type === 'boulders') { if (f.z0 > z0 - 14 && f.z0 < z1 + 14) hard.push(f); } else if (kA(f) < z1 && kB(f) >= z0) snow.push(f);
   } }
   F.sort((a, b) => a.z0 - b.z0); return { k, F, snow, cliffs: [], end: z1, plan: { feats: hard, sides: [] } };
 }
@@ -696,7 +697,7 @@ function bcRow(z) {
     if (z < e.z0 || z > e.z1) continue; const u = z - e.z0, i = Math.min(e.x.length - 2, Math.floor(u)), f = u - i, t = push(); t.e = e;
     for (const c of BCC) t[c] = e[c][i] + (e[c][i + 1] - e[c][i]) * f;
   }
-  for (const f of segment(Math.floor(z / SEG)).snow) if (z >= f.z0 && z <= f.z0 + f.len) r.F.push(f);
+  for (const f of segment(Math.floor(z / SEG)).snow) if (z >= kA(f) && z <= kB(f)) r.F.push(f);
   return bcRl = r;
 }
 function bcNear(x, z) {   // the line you're on, or closest to
@@ -837,8 +838,8 @@ function* klPlan0(J) {   // (once J.S is set the stretch is whole but for its li
   // the intersections
   const N = [hub0]; let z = za;
   for (let i = 0; i < spans; i++) {
-    let L = 300 + 110 * R(); for (const w of ways) if (w.i === i && w.j === i + 1) L = Math.max(L, { nines: 1190 + 70 * R(), braid: 1130 + 50 * R(), park: 900 + 160 * R(), pipe: 540 + 60 * R(), slalom: 590 + 90 * R() }[w.type] || 0);
-    const built = ways.some(w => w.i === i && BIG[w.type]);
+    let L = 300 + 110 * R(); for (const w of ways) if (w.i === i && w.j === i + 1) L = Math.max(L, { nines: 1190 + 70 * R(), braid: (R(), klWeaveOf(n).len + 2 * WLEAD(klWeaveOf(n))), park: 900 + 160 * R(), pipe: 540 + 60 * R(), slalom: 590 + 90 * R() }[w.type] || 0);
+    const built = ways.some(w => w.i === i && BIG[w.type]); if (klWeaveOf(n).mega && ways.some(w => w.i === i && w.type === 'braid')) for (const q of [0.3, 0.5, 0.7]) klFlat(z + Math.round(L * q), 460, 21.5);   // the giants want a hill that keeps on falling away
     if (i < first) L = 215; z += Math.round(L); const p = N[N.length - 1], hub = i === spans - 1, x = i < first ? 0 : p.x * (built ? 0.93 : 0.82) + (R() < 0.5 ? -1 : 1) * (built ? 5 + 22 * R() : 30 + 85 * R());
     N.push({ x, z, o: clamp(bcBroad(x, z) * 0.6, -14, 14), hw: hub ? 29 : i < first ? 21 : 20 + 5 * R(), out: [], into: 0, hub }); klFlat(z, hub ? 84 : 58, hub ? 7.5 : 11);
   }
@@ -860,9 +861,9 @@ function* klPlan0(J) {   // (once J.S is set the stretch is whole but for its li
   for (const w of ways) { yield;
     const A = N[w.i], B = N[w.j], L = B.z - A.z, s = w.s, base = A.z - za, strip = 24 + 44 * R() * R(); let e, braid = null;
     if (BIG[w.type]) {
-      const hw = { nines: 36, braid: 13 + BRAID.D }[w.type] || 19, far = w.type === 'nines' || w.type === 'braid' ? 225 : 185; let X = -1e9; for (let u = 130; u <= L - 120; u++) X = Math.max(X, env[s][base + u] + strip + hw);
+      const hw = { nines: 36, braid: 40 }[w.type] || 19, far = w.type === 'nines' || w.type === 'braid' ? 225 : 185; let X = -1e9; for (let u = 130; u <= L - 120; u++) X = Math.max(X, env[s][base + u] + strip + hw);
       const ra = Math.round(clamp(1.75 * Math.abs(s * X - A.x), 110, far)), rb = Math.round(clamp(1.75 * Math.abs(s * X - B.x), 105, far - 15)), plan = w.type === 'park' ? klPlan(L, R, ra + 14, rb + 6) : null, wide = plan ? () => 19 : w.type === 'nines' ? u => lerp(22, 36, sstep(ra - 60, ra, u)) : w.type === 'braid' ? () => 13 : u => lerp(14, 19, sstep(ra, ra + 22, u)), flat = plan ? u => { for (const p of plan) if (u > p.u - 8 && u < p.u + p.len) return p.t === 'rails' ? -0.05 : u < p.u + p.run - 4 ? 0.06 : 0.02; return 0.01; } : () => 0;
-      e = klStraight(A.z, B.z, A, B, s * X, wide, flat, ra, rb); e.plan = plan; e.ra = ra; e.rb = rb; if (w.type === 'braid') braid = klWeave(S, e, s, A, B);
+      e = klStraight(A.z, B.z, A, B, s * X, wide, flat, ra, rb); e.plan = plan; e.ra = ra; e.rb = rb; if (w.type === 'braid') braid = klWeave(S, e, s, A, B, u => env[s][base + u] + 15 + strip * 0.2);
     } else {
       e = bcLine(A.z, B.z, A, B, w.type === 'back' ? w.far ? 2 : 1 + Math.floor(R() * 1.6) : R() < 0.5 ? 0 : 1, R, w.type === 'back' ? BCK : w.type === 'slalom' ? KLS : KLG, klJ(A), klJ(B));
       const need = new Float64Array(L + 1), D = new Float64Array(L + 1), bulge = w.far ? 100 + 140 * R() : 12 + 105 * R() * R();
@@ -873,7 +874,7 @@ function* klPlan0(J) {   // (once J.S is set the stretch is whole but for its li
       const most = w.far ? 1.05 : 0.9; for (let u = 1; u <= L; u++) e.x[u] = clamp(e.x[u], e.x[u - 1] - most, e.x[u - 1] + most); e.x[L] = B.x; for (let u = L - 1; u >= 0; u--) e.x[u] = clamp(e.x[u], e.x[u + 1] - most, e.x[u + 1] + most);   // it can only leave so sharply
     }
     for (let u = 0; u <= L; u++) e.w[u] = Math.min(e.w[u], 8.7 + 42 * (1 - sstep(8, 46, u)) + 42 * sstep(92, 165, u));   // it comes in through a gap in the trees, under its sign
-    add(e, w.type, s, w.far); if (braid) { braid.name = KLN.mate[KLN.braid.indexOf(e.name)]; for (let u = 0; u < braid.x.length; u++) { const k = braid.z0 - za + u; env[s][k] = Math.max(env[s][k], s * braid.x[u] + braid.w[u]); } }
+    add(e, w.type, s, w.far); if (braid) { braid.name = KLN.mate[KLN.braid.indexOf(e.name)]; for (let u = 0; u < braid.x.length; u++) { const k = braid.z0 - za + u; env[s][k] = Math.max(env[s][k], s * braid.x[u] + braid.w[u] * 1.35); } }
   }
   for (const e of S.lines) { yield; bcFinish(e); } for (const e of S.links) { yield; bcFinish(e); }
   // cut-throughs: ways through the trees from one trail to its neighbour, wherever two run near enough
@@ -992,27 +993,73 @@ function klPark(e, R) {
   e.feats.sort((a, b) => a.z0 - b.z0);
 }
 function klPipe(e) { const L = e.x.length - 1, u = e.ra + 8, len = L - u - e.rb - 2; e.feats.push({ type: 'pipe', z0: e.z0 + u, len, x: bcAt(e, 'x', e.z0 + u + len / 2), Rp: 7, fb: 2.5, deck: 3.5, out: 7, side: 0, edge: 9.5, hw: 20 }); }
-/* Two jump lines plaited together, swinging from side to side and crossing over four times. At three of the crossings both of them leave the
-   ground, side by side and aimed across each other, so whoever's on the other one goes by in the air. A smaller jump at the outside of every bend.
-   P: from one crossing to the next. half: how much of that runs straight, either side of it. m: how steeply they cut across. */
-const BRAID = { P: 176, half: 57, m: 0.31, D: 26 };
-function klWeave(S, a, s, A, B) {
-  const { P, half, m } = BRAID, T = P - 2 * half, L = a.x.length - 1, x0 = a.x.slice(), ua = a.ra - 70, c0 = ua + 108 + half + T / 2, N = 4, k0 = Math.round(c0 - half - T / 2), k1 = Math.round(c0 + (N - 1) * P + half + T / 2), end = Math.min(L - 20, k1 + 112), O = new Float64Array(L + 1);
-  const slope = u => { const i = clamp(Math.floor((u - c0) / P + 0.5), 0, N - 1), d = u - c0 - i * P, dir = i % 2 ? -m : m, q = Math.abs(d) - half; return q <= 0 ? dir : dir * (1 - 2 * sstep(0, T, q)); };   // straight through a crossing, then round the bend
-  const wide = k => { const i = clamp(Math.round((k - 12 - c0) / P), 0, N - 1), d = Math.abs(k - 12 - c0 - i * P); return 1 - sstep(30, 58, d); };   // more room where they cross
-  let D = 0; for (let u = k0; u < c0; u++) D += slope(u + 0.5); let y = -D; for (let k = 0; k <= L; k++) { if (k < k0) O[k] = -D * sstep(ua, k0, k); else if (k <= k1) { O[k] = y; y += slope(k + 0.5); } else O[k] = O[k1] * (1 - sstep(k1, end, k)); }
-  const b = { z0: a.z0 + ua, z1: a.z0 + end, link: true, type: 'link', parts: [], feats: [], marks: [], A, B, a, lv: 1, next: a, det: 'braid', pal: { none: 1 }, side: s, weave: 2 }, n = b.z1 - b.z0; for (const c of BCC) b[c] = new Float64Array(n + 1);
-  for (let u = 0; u <= n; u++) { const k = u + ua; for (const c of BCC) b[c][u] = a[c][k]; b.x[u] = x0[k] - s * O[k]; b.w[u] = 12 + 4 * wide(k); b.gr[u] = 1; }
-  for (let k = 0; k <= L; k++) { a.x[k] = x0[k] + s * O[k]; if (k > ua && k < end) a.w[k] = lerp(a.w[k], 12 + 4 * wide(k), sstep(ua, ua + 40, k) * (1 - sstep(end - 40, end, k))); }
-  a.weave = 1; a.mate = b; b.mate = a; a.xs = [0, 1, 2, 3].map(i => c0 + i * P); S.links.push(b); return b;
+/* Two jump lines that keep crossing over each other, close to square on, each in the air as it goes. Three of them, drawn out by hand on a
+   board and dealt in turn: one with four crossings, one with three and more little jumps in between, and one that's nothing but giants.
+   Worked in metres from the middle of the trail. len: from where they part to where they meet again · w: half as wide as each line is ·
+   h0, h1: which way they're heading there, in degrees · X: the crossings, [how far down, how far over, which way each line is heading, and for
+   each the jump that takes it over: its air and how much of that is flown before the crossing] · S: the small ones, [line, where, air] ·
+   P: the lines themselves, how far over in decimetres, every four metres. */
+const WEAVES = [
+  { len: 1120, mega: 0, w: 9, h0: 35.6, h1: -5.6,
+    X: [[255.9, 0.0, 47, -43, [40, 0.8], [40, 0.78]], [423.2, 0.0, -40, 44, [34, 0.32], [36, 0.74]], [647.2, -3.1, 46, -50, [40, 0.75], [38, 0.32]], [873.1, -11.8, -42, 38, [40, 0.5], [42, 0.8]]],
+    S: [[0, 513.4, 14], [0, 980.5, 16], [1, 762.8, 16]],
+    P: [[-550,-521,-494,-467,-442,-419,-398,-380,-365,-353,-344,-339,-337,-338,-342,-350,-360,-373,-389,-407,-428,-450,-474,-499,-526,-552,-579,-607,-633,-659,-684,-708,-729,-749,-767,-781,-793,-802,-808,-810,-809,-803,-794,-782,-765,-744,-720,-693,-662,-628,-592,-553,-512,-470,-427,-384,-341,-298,-256,-213,-170,-127,-84,-41,2,45,88,130,173,216,259,302,345,388,430,470,506,536,560,579,593,603,610,612,612,607,599,587,571,551,525,496,464,430,397,363,330,296,263,229,195,162,128,95,61,28,-6,-39,-73,-107,-140,-174,-207,-241,-274,-308,-342,-375,-409,-440,-466,-486,-502,-514,-522,-529,-536,-543,-550,-557,-564,-571,-578,-585,-593,-600,-607,-614,-621,-628,-634,-639,-642,-641,-636,-628,-616,-599,-578,-551,-517,-479,-437,-396,-354,-313,-272,-230,-189,-147,-106,-65,-23,18,60,101,143,184,225,267,308,350,391,432,471,509,543,575,602,626,647,665,680,693,703,710,715,718,719,717,714,708,699,689,675,659,641,619,594,566,535,502,467,432,396,360,324,288,252,216,180,144,108,72,36,0,-36,-72,-108,-144,-180,-216,-252,-288,-324,-361,-397,-433,-469,-505,-541,-576,-608,-635,-658,-677,-693,-705,-714,-721,-727,-732,-736,-741,-746,-750,-755,-760,-765,-769,-774,-779,-783,-788,-793,-797,-802,-806,-809,-810,-807,-801,-791,-778,-762,-743,-722,-700,-676,-653,-631,-610,-591,-575,-562,-553,-547,-544,-544,-546,-550],
+      [-550,-521,-492,-463,-433,-401,-369,-336,-301,-265,-228,-190,-150,-109,-68,-26,18,61,105,149,193,237,280,322,364,404,443,480,516,549,580,608,633,656,675,692,705,714,720,722,720,715,706,693,677,658,635,610,581,550,517,482,446,409,372,335,297,260,223,185,148,111,73,36,-1,-38,-76,-113,-150,-188,-225,-262,-300,-337,-374,-411,-448,-482,-512,-538,-559,-576,-589,-598,-603,-605,-604,-599,-591,-579,-563,-543,-518,-488,-454,-417,-378,-340,-301,-263,-224,-185,-147,-108,-69,-31,8,46,85,124,162,201,240,278,317,355,394,433,471,508,544,578,610,639,666,689,710,728,743,756,767,776,783,787,790,790,789,785,780,773,763,751,737,721,702,680,655,627,595,560,521,479,434,388,341,293,245,198,150,102,55,7,-41,-88,-136,-184,-232,-279,-327,-375,-422,-470,-518,-565,-612,-653,-687,-714,-735,-750,-761,-768,-771,-770,-766,-759,-750,-740,-730,-720,-710,-700,-690,-680,-670,-660,-650,-640,-630,-620,-610,-600,-589,-575,-556,-532,-502,-470,-439,-408,-377,-345,-314,-283,-252,-220,-189,-158,-127,-95,-64,-33,-2,30,61,92,123,155,186,217,247,276,303,328,350,370,386,398,408,413,415,413,407,397,384,368,348,325,299,271,240,207,172,136,98,59,20,-20,-60,-99,-138,-176,-214,-250,-284,-317,-347,-376,-402,-426,-448,-467,-484,-498,-511,-521,-529,-536,-541,-546,-550]] },
+  { len: 1090, mega: 0, w: 9, h0: 35.1, h1: -24.2,
+    X: [[285.3, 7.5, 44, -46, [42, 0.8], [38, 0.32]], [537.7, 10.6, -48, 46, [38, 0.32], [40, 0.8]], [789.7, -12, 42, -42, [44, 0.78], [44, 0.78]]],
+    S: [[0, 397.7, 16], [0, 643.7, 14], [0, 916.3, 16], [1, 415.1, 14], [1, 664.9, 18], [1, 905.7, 14]],
+    P: [[-550,-522,-494,-468,-442,-418,-396,-376,-358,-342,-329,-318,-311,-305,-303,-303,-305,-311,-318,-328,-340,-354,-370,-387,-406,-426,-448,-469,-492,-515,-537,-560,-582,-604,-624,-644,-662,-678,-693,-706,-716,-724,-730,-733,-733,-731,-725,-716,-705,-690,-673,-652,-629,-603,-574,-543,-510,-475,-439,-401,-363,-324,-286,-247,-208,-170,-131,-93,-54,-15,23,62,101,139,178,216,255,294,332,371,410,448,486,523,555,583,606,627,643,657,669,677,683,687,689,691,692,694,695,697,698,699,701,702,704,705,706,708,709,711,712,713,714,715,713,710,705,697,687,674,658,638,615,589,557,521,480,436,392,348,303,259,214,170,125,81,37,-8,-52,-97,-141,-186,-230,-274,-319,-363,-408,-452,-492,-527,-556,-579,-598,-614,-626,-634,-641,-647,-652,-658,-664,-669,-675,-681,-686,-692,-697,-703,-709,-714,-720,-726,-731,-736,-739,-741,-739,-734,-727,-716,-701,-683,-661,-634,-603,-568,-532,-496,-460,-424,-388,-352,-316,-280,-244,-208,-172,-136,-100,-64,-28,8,44,80,116,152,188,224,260,294,326,352,374,392,406,417,424,429,430,429,424,416,406,394,381,367,353,339,325,311,297,283,269,255,242,228,214,200,186,172,158,144,129,114,98,80,62,43,22,1,-22,-45,-70,-95,-121,-147,-173,-200,-227,-253,-279,-305,-330,-355,-379,-402,-424,-445,-466,-485,-504,-523,-541],
+      [-550,-522,-494,-465,-436,-406,-376,-344,-312,-280,-246,-211,-176,-140,-102,-65,-26,13,53,93,133,173,214,254,295,334,374,413,450,487,523,558,591,623,653,681,707,731,753,772,789,803,815,824,830,833,833,830,824,816,804,789,771,751,728,702,673,643,610,575,538,500,460,420,378,337,296,254,213,171,130,88,47,6,-36,-77,-119,-160,-201,-243,-284,-326,-367,-409,-450,-491,-529,-562,-590,-613,-631,-646,-658,-666,-671,-673,-672,-669,-663,-657,-650,-643,-636,-629,-621,-614,-607,-600,-593,-586,-579,-572,-565,-558,-551,-544,-535,-523,-509,-490,-467,-439,-406,-367,-326,-284,-243,-201,-160,-118,-77,-36,6,47,89,130,171,213,254,296,337,379,420,461,503,543,581,614,643,666,686,702,714,724,730,733,734,732,727,720,710,700,688,677,666,654,643,631,620,608,597,585,574,562,551,539,528,516,505,491,474,453,428,398,364,328,292,256,220,184,148,112,76,40,4,-32,-68,-104,-140,-176,-212,-248,-284,-320,-356,-392,-428,-464,-500,-534,-565,-592,-614,-633,-649,-661,-671,-679,-683,-686,-686,-685,-684,-683,-682,-681,-680,-679,-677,-676,-675,-674,-673,-672,-671,-669,-668,-667,-666,-664,-661,-657,-652,-646,-638,-629,-619,-608,-595,-582,-568,-553,-538,-524,-510,-496,-484,-472,-462,-454,-447,-443,-441,-441,-443,-448,-456,-465,-477,-491,-507,-523,-541]] },
+  { len: 1270, mega: 1, w: 11, h0: 29.4, h1: -26.9,
+    X: [[349.6, -1.0, 40, -39, [76, 0.72], [74, 0.68]], [602.6, 5.8, -38, 39, [84, 0.34], [82, 0.7]], [885.8, -5.3, 37, -38, [88, 0.66], [88, 0.36]]],
+    S: [],
+    P: [[-550,-528,-505,-484,-463,-444,-426,-409,-395,-382,-371,-362,-356,-351,-349,-349,-351,-356,-363,-372,-383,-396,-411,-427,-445,-465,-487,-509,-533,-557,-582,-608,-634,-661,-687,-714,-740,-766,-791,-815,-838,-860,-880,-899,-917,-933,-946,-958,-967,-975,-979,-982,-982,-979,-974,-966,-956,-943,-928,-910,-890,-867,-843,-816,-788,-758,-727,-695,-662,-628,-595,-561,-528,-494,-460,-427,-393,-360,-326,-293,-259,-225,-192,-158,-125,-91,-58,-24,9,43,77,110,144,177,211,244,278,312,345,379,412,446,479,513,546,579,612,642,671,697,720,740,758,773,786,796,805,811,814,816,816,814,810,803,794,784,770,755,737,716,692,666,638,609,578,547,516,485,453,422,391,360,328,297,266,235,203,172,141,110,78,47,16,-15,-47,-78,-109,-140,-172,-203,-234,-265,-297,-328,-359,-390,-422,-453,-484,-515,-547,-578,-609,-640,-672,-703,-733,-763,-790,-815,-836,-854,-870,-882,-892,-899,-904,-906,-906,-903,-898,-890,-880,-867,-851,-832,-810,-785,-757,-729,-699,-669,-638,-608,-578,-548,-518,-488,-458,-428,-397,-367,-337,-307,-277,-247,-217,-186,-156,-126,-96,-66,-36,-6,25,55,85,115,145,175,205,236,266,296,326,356,386,416,447,477,507,537,567,596,625,653,679,705,729,752,774,793,811,827,842,854,865,873,879,884,886,886,884,880,874,866,856,845,831,815,798,779,759,737,713,689,662,635,607,577,547,515,483,450,417,383,349,315,280,245,211,176,141,107,73,39,6,-27,-59,-90,-121,-152,-181,-210,-238,-265,-292,-317,-342,-367,-390,-413,-435,-457,-478,-499,-520,-540],
+      [-550,-527,-505,-482,-458,-434,-409,-384,-357,-330,-301,-272,-242,-210,-178,-145,-110,-75,-39,-3,34,72,111,150,189,228,268,307,346,385,424,462,499,536,571,606,639,671,702,731,758,784,807,829,849,866,881,894,904,912,918,921,921,919,914,907,897,885,871,854,835,813,790,765,738,710,680,649,618,586,553,521,489,456,424,391,359,327,294,262,229,197,165,132,100,67,35,3,-30,-62,-95,-127,-159,-192,-224,-256,-289,-321,-354,-386,-418,-451,-483,-516,-548,-580,-613,-644,-674,-702,-726,-748,-766,-781,-792,-801,-808,-811,-813,-811,-807,-801,-791,-779,-764,-746,-724,-700,-672,-642,-610,-578,-545,-513,-480,-448,-416,-383,-351,-319,-286,-254,-221,-189,-157,-124,-92,-59,-27,5,38,70,103,135,167,200,232,265,297,329,362,394,426,459,491,524,556,588,621,653,685,715,745,771,796,818,837,853,867,878,888,895,900,902,903,902,899,893,886,876,864,849,832,813,790,766,739,710,680,649,618,586,555,524,493,461,430,399,368,336,305,274,242,211,180,149,117,86,55,24,-8,-39,-70,-101,-133,-164,-195,-226,-258,-289,-320,-351,-383,-414,-445,-476,-508,-539,-570,-601,-633,-664,-695,-726,-758,-789,-820,-851,-881,-910,-938,-964,-989,-1012,-1033,-1052,-1069,-1083,-1096,-1106,-1113,-1118,-1120,-1120,-1118,-1113,-1106,-1097,-1086,-1072,-1057,-1040,-1021,-1000,-978,-954,-930,-904,-877,-850,-822,-794,-765,-737,-708,-680,-652,-624,-598,-572,-547,-524,-501,-480,-461,-443,-427,-413,-401,-391,-383,-377,-373,-371,-371,-374,-379,-385,-394,-404,-417,-431,-446,-463,-481,-500,-520,-540]] },
+];
+const WLEAD = W => W.mega ? 260 : 215;   // the run in, before they part (and out again, after)
+const klWeaveOf = n => WEAVES[n % WEAVES.length];
+function klWeave(S, a, s, A, B, need) {   // need(u): how far out the trail beside this one reaches, u metres down
+  const W = klWeaveOf(S.n), L = a.x.length - 1, u0 = WLEAD(W), u1 = u0 + W.len, line = (P, u) => { const q = clamp(u / 4, 0, P.length - 1.001), i = Math.floor(q), t = q - i, p = k => P[clamp(k, 0, P.length - 1)] / 10, a = p(i - 1), b = p(i), c = p(i + 1), d = p(i + 2); return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))); };
+  let X = -1e9; for (let u = u0; u <= u1; u += 2) X = Math.max(X, need(u) + W.w * 1.35 - Math.min(line(W.P[0], u - u0), line(W.P[1], u - u0)));
+  const bend = (ua, xa, ma, ub, xb, mb) => { const l = ub - ua, D = xb - xa - ma * l, m = (mb - ma) * l, c = 10 * D - 4 * m, d = 7 * m - 15 * D, e = 6 * D - 3 * m; return u => { const t = (u - ua) / l; return xa + ma * l * t + t * t * t * (c + t * (d + t * e)); }; };
+  const at = (P, u) => s * (X + line(P, u)), T = d => s * Math.tan(d * D2R), top = bend(0, A.x, 0, u0, at(W.P[0], 0), T(W.h0)), end = bend(u1, at(W.P[0], W.len), T(W.h1), L, B.x, 0);
+  const b = { z0: a.z0 + u0, z1: a.z0 + u1, link: true, type: 'link', parts: [], feats: [], marks: [], A, B, a, lv: 1, next: a, det: 'braid', pal: { none: 1 }, side: s, weave: 2 }, n = b.z1 - b.z0; for (const c of BCC) b[c] = new Float64Array(n + 1);
+  for (let u = 0; u <= n; u++) { for (const c of BCC) b[c][u] = a[c][u + u0]; b.x[u] = at(W.P[1], u); b.w[u] = W.w; b.gr[u] = 1; }
+  for (let u = 0; u <= L; u++) { a.x[u] = u < u0 ? top(u) : u > u1 ? end(u) : at(W.P[0], u - u0); a.w[u] = lerp(a.w[u], W.w, sstep(u0 - 50, u0, u) * (1 - sstep(u1, u1 + 50, u))); }
+  a.weave = 1; a.mate = b; b.mate = a; Object.assign(a, { W, X: s * X, u0 }); a.xs = W.X.map(c => u0 + c[0]); S.links.push(b); return b;
 }
+/* the jumps on them. big: thrown over a crossing · giant: the same, twice the size · hop: for fun, on the way to the next one */
+const TURN = {
+  big: { Lr: 17, up: 25, dip: 0.235, steep: 27, ease: 26, hw: 5, lw: 9 },
+  giant: { Lr: 26, up: 28, dip: 0.33, steep: 36, ease: 36, hw: 6.4, lw: 12 },
+  hop: { Lr: 9, up: 2, dip: 0.12, steep: 24, ease: 15, hw: 4, lw: 5.6 },
+};
+function weaveV(l, za, zb, v) {   // tucked and letting it run down this line from za to zb: how fast by then? What a bend scrubs off is counted
+  let q = v * v; for (let z = za; z < zb; z += 2) { const m = (bcAt(l, 'x', z + 2) - bcAt(l, 'x', z)) / 2, m1 = (bcAt(l, 'x', z + 12) - bcAt(l, 'x', z + 10)) / 2, h = Math.hypot(1, m), a = Math.atan(Math.tan(kpitch(z + 1) * D2R) / h), turn = Math.abs(Math.atan(m1) - Math.atan(m)) / (10 * h); q = Math.max(16, q + 4 * h * (G_ * (Math.sin(a) - 0.035 * Math.cos(a)) - (0.0019 + 0.055 * turn) * q)); } return Math.sqrt(q);
+}
+function turnJump(l, zc, xc, h, kind, v, d0) {   // a jump facing h, the lip d0(its air) metres before (xc, zc)
+  const M = TURN[kind], c = Math.cos(h), n = Math.sin(h), G0 = KP; let f = null, air = kind === 'giant' ? 76 : kind === 'big' ? 38 : 14;
+  try { for (let t = 0; t < 4; t++) {
+    const d = d0(air) + M.Lr, oz = zc - d * c, Z = Math.round(oz); KP = q => Math.atan(Math.tan(G0(oz + (q - Z) * c) * D2R) * c) / D2R;
+    let g = null; for (const [m, q] of [[1, 1], [0.85, 1], [0.72, 1], [1.2, 1], [1.4, 1], [1, 1.05], [0.85, 1.05], [1, 0.95], [1, 1.1], [0.72, 1.1]]) { g = buildKicker(Z, 1, 0.6, 0, m, Math.atan(Math.tan(kpitch(Z + M.Lr + 82) * D2R) + M.dip) / D2R, 0, { ...M, v: v * q }); if (g.solved && g.G > (kind === 'hop' ? 5 : 12)) break; g = null; } if (!g) break;
+    f = g; f.z0 = oz; f.x = xc - d * n; air = f.uk + 0.25 * M.steep - f.Lr; } } finally { KP = G0; }
+  if (!f) return null; Object.assign(f, { yw: true, ca: c, sa: n, park: true, send: true, cut: kind === 'hop' ? 2 : 3, mega: kind !== 'hop', e: l, giant: kind === 'giant' }); const V = turnW(f) + 2; f.za = 1e9; f.zb = -1e9;
+  for (const u of [-2, f.len + 2]) for (const q of [-V, V]) { f.za = Math.min(f.za, kZ(f, u, q)); f.zb = Math.max(f.zb, kZ(f, u, q)); } l.feats.push(f); return f;
+}
+const turnW = f => f.landHW + (f.cut === 3 ? 1.6 + 1.05 * f.HL : 1.5);   // how far to the side its landing reaches
 function klBraid(e) {
-  if (e.weave !== 1) return; const b = e.mate, { P } = BRAID, M = { ...MEGA.ride, hw: 5.9, lw: 14 };
-  e.xs.forEach((c, i) => { if (i === 1) return; let G = 30, f = null; const zc = e.z0 + c, X = bcAt(e, 'x', zc); for (let t = 0; t < 3; t++) { const z = Math.round(zc - G / 2 - M.Lr), v = clamp((i ? 0.90 : 0.80) * runV(z - 165, z, i ? 17 : 14), 19, 22.5), g = megaKick(z, v * 0.945, M, { park: true, across: true, xing: 1, grp: 'xing' }); if (!g) break; f = g; f.v = v; G = f.a - f.Lr; }   // (they come at it across the hill, so less of their speed is down it)
-    if (!f || f.len > P - 40) return; const q = Math.sign(bcAt(e, 'x', f.z0) - X) || 1, off = Math.abs(bcAt(e, 'x', f.z0 + f.Lr * 0.55) - X); f.x = X + q * off; e.feats.push(f); b.feats.push({ ...f, x: X - q * off }); });
-  const R = rng(Math.round(e.z0) * 7 + 5); for (let i = 0; i <= 4; i++) for (const l of [e, b]) { const u = e.xs[0] - P / 2 + i * P, z = Math.round(e.z0 + u - (i ? 7 : 2)), K = sectKit(f => l.feats.push(f), z, 0, R, { m: 1 }); K.kick(0, bcAt(l, 'x', e.z0 + u), 0.35 + 0.2 * R(), { cut: 2, hw: 4.4, lw: 6.6, grp: 'k', max: i === 2 || i === 1 ? 84 : 62 }); }
-  for (const l of [e, b]) l.feats.sort((p, q) => p.z0 - q.z0);
+  if (e.weave !== 1) return; const W = e.W, s = e.side; [e, e.mate].forEach((l, q) => {
+    const todo = [...W.X.map((c, i) => ({ z: c[0], c, i })), ...W.S.filter(k => k[0] === q).map(k => ({ z: k[1], hop: k }))].sort((a, b) => a.z - b.z); let z = e.z0 + 60, v = 12, src = e;
+    for (const t of todo) {
+      const zz = e.z0 + e.u0 + t.z, kind = t.hop ? 'hop' : W.mega ? 'giant' : 'big', back = t.hop ? 0 : (W.mega ? 50 : 22), zl = zz - back; if (src === e && l !== e) { v = weaveV(e, z, l.z0, v); z = l.z0; src = l; }
+      let vl = weaveV(l, z, zl, v); vl = clamp(TURNV.k * vl, ...(t.hop ? [13, 19.5] : W.mega ? [23, 27.4] : [18, 22]));
+      const h = t.hop ? Math.atan(bcAt(l, 'x', zz + 8) / 16 - bcAt(l, 'x', zz - 8) / 16) : s * t.c[2 + q] * D2R, f = turnJump(l, zz, t.hop ? bcAt(l, 'x', zz) : e.X + s * t.c[1], h, kind, vl, t.hop ? () => 0 : a => a * t.c[4 + q][1]); if (!f) continue;
+      if (!t.hop) Object.assign(f, { xing: 1, xp: e.z0 + t.i, across: true, cd: Math.hypot(kX(f, f.Lr) - e.X - s * t.c[1], kZ(f, f.Lr) - zz) }); z = kZ(f, f.uk + 14); v = vl * 1.02; }
+  });
+  for (const f of e.feats) if (f.xing) { const o = e.mate.feats.find(o => o.xp === f.xp); if (o) { f.tw = o; o.tw = f; } }
+  for (const l of [e, e.mate]) l.feats.sort((p, q) => p.z0 - q.z0);
 }
+const TURNV = { k: 0.94 };
 /* The invitational: the biggest, strangest things anyone has pushed out of snow, one after another down a course as wide as a runway.
    A whale's tail and a jump into a crown with a hole in it; a giant that goes clean over somebody else's jump; the castle, two towers
    with a bridge between them; and a last field of mounds with eyes. */
@@ -1095,13 +1142,18 @@ function klFree(S, x, z, r) {   // is this spot clear of every trail, by r metre
   for (const h of S.huts) if (Math.hypot(h.x - x, h.zc - z) < r + h.r) return false;
   return true;
 }
+function underTurn(S, x0, z0, x1, z1) {   // would a cable from here to there hang where people fly off a turned jump?
+  const o = (ax, az, bx, bz, cx, cz) => (bx - ax) * (cz - az) - (bz - az) * (cx - ax);
+  for (const e of S.all) if (e.weave) for (const f of e.feats) if (f.yw) for (const v of [-8, 0, 8]) { const ax = kX(f, f.Lr - 8, v), az = kZ(f, f.Lr - 8, v), bx = kX(f, f.uk + 34, v), bz = kZ(f, f.uk + 34, v); if (o(x0, z0, x1, z1, ax, az) * o(x0, z0, x1, z1, bx, bz) < 0 && o(ax, az, bx, bz, x0, z0) * o(ax, az, bx, bz, x1, z1) < 0) return true; }
+  return false;
+}
 function klSpot(S, x, z, s, r, max = 60) { for (let q = 0; q < max; q += 2) if (klFree(S, x + s * q, z, r)) return x + s * q; return null; }
 function liftOff(l, x, z) { const dx = l.x1 - l.x0, dz = l.z1 - l.z0, t = clamp(((x - l.x0) * dx + (z - l.z0) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - l.x0 - dx * t, z - l.z0 - dz * t); }   // how far from its line on the ground
 const LIFTN = ['Eagle Express', 'Sunrise Quad', 'Timber Chair', 'Ridge Runner', 'Snowbird Quad', 'Lazy Bear', 'High Noon', 'Whistle Stop', 'Cloud Nine', 'Old Smokey'];
 function klLifts(S, ends) {
   const Q = rng(S.n * 131 + 77 ^ SEED), B = S.B[0], out = S.lifts = [], s0 = Q() < 0.5 ? -1 : 1, add = l => { const L = Math.hypot(l.x1 - l.x0, l.z1 - l.z0); Object.assign(l, { n: S.n, id: S.n * 8 + out.length, L, dir: Math.atan2(l.x1 - l.x0, l.z1 - l.z0), name: LIFTN[(S.n * 3 + out.length) % LIFTN.length] }); out.push(l); for (const [x, z] of [[l.x0, l.z0], [l.x1, l.z1]]) { S.clears.push({ x, z, r: 13, l }); S.pads.push({ x, z, r: 7.5, f: 10, l }); } S.clears.push({ x: l.x1 + 9 * Math.sin(l.dir), z: l.z1 + 9 * Math.cos(l.dir), r: 9, l }); return l; };
   // one to look at, beside the runs (at the very top it climbs to the start)
-  { const try1 = (x0, z0, x1, z1) => { if (!klFree(S, x0, z0, 8) || !klFree(S, x1, z1, 8)) return false; let n = 0, gap = 0; for (let i = 1; i < 24; i++) { if (klFree(S, lerp(x0, x1, i / 24), lerp(z0, z1, i / 24), 1.5)) gap = 0; else { n++; if (++gap > 4) return false; } } return n < 9; };
+  { const try1 = (x0, z0, x1, z1) => { if (!klFree(S, x0, z0, 8) || !klFree(S, x1, z1, 8) || underTurn(S, x0, z0, x1, z1)) return false; let n = 0, gap = 0; for (let i = 1; i < 24; i++) { if (klFree(S, lerp(x0, x1, i / 24), lerp(z0, z1, i / 24), 1.5)) gap = 0; else { n++; if (++gap > 4) return false; } } return n < 9; };
     if (!S.n) { const sd = S.N[1].x > 0 ? -1 : 1; for (const s of [sd, -sd]) { const z1 = S.N[1].z - 12, x1 = ends(z1, s); if (klFree(S, x1, z1, 7)) { add({ x0: s * 29, z0: -30, x1, z1, side: s }); break; } } }
     for (let q = 0; q < 90; q++) { const s = q % 2 ? s0 : -s0, z1 = Math.round(lerp(S.za + 420, S.zb - 340, Q())), L = 210 + 80 * Q(), e = S.main.find(e => z1 >= e.z0 + 25 && z1 <= e.z1 - 25); if (!e) continue; const off = 13 + 16 * Q(), x1 = bcAt(e, 'x', z1) + s * (bcAt(e, 'w', z1) + off), z0 = z1 - L, e0 = S.main.find(e => z0 >= e.z0 && z0 <= e.z1); if (!e0) continue; const x0 = bcAt(e0, 'x', z0) + s * (bcAt(e0, 'w', z0) + 13 + 16 * Q());
       if (Math.abs(x1 - x0) < 110 && try1(x0, z0, x1, z1)) { add({ x0, z0, x1, z1, side: s }); break; } } }
@@ -1133,7 +1185,7 @@ function klGap(S, e, u, s, add, Q) {   // one jump with a lift running through i
   for (const q of others) for (let z = Math.max(f.z0 - 12, q.z0 + 1); z <= Math.min(f.z0 + f.len, q.z1 - 1); z += 4) if (bcAt(q, 'w', z) + f.landHW + 2 > Math.abs(bcAt(q, 'x', z) - X)) return false;
   for (const deg of [24, 30, 18]) {
     const c = Math.cos(deg * D2R), k = Math.sin(deg * D2R); if (f.G < 2 * (3.9 / c + 3.5 * k / c) - 2.5) continue; let d1 = 0; for (let d = (Math.abs(ex + s * ew - X) + 8) / c; d < (Math.abs(ex + s * ew - X) + 26) / c; d += 1.5) if (klFree(S, X + s * c * d, zc + k * d, 7.5)) { d1 = d; break; } if (!d1) continue;
-    for (let d0 = 270; d0 >= 130; d0 -= 10) { const x0 = X - s * c * d0, z0 = zc - k * d0; if (z0 < S.za + 30 || !klFree(S, x0, z0, 8)) continue;
+    for (let d0 = 270; d0 >= 130; d0 -= 10) { const x0 = X - s * c * d0, z0 = zc - k * d0; if (z0 < S.za + 30 || !klFree(S, x0, z0, 8) || underTurn(S, x0, z0, X + s * c * d1, zc + k * d1)) continue;
       let stand = 0; for (let d = 20; d < 75 && !stand; d += 2) if (klFree(S, X - s * c * d, zc - k * d, 1)) stand = d; if (!stand) continue;
       e.feats = e.feats.filter(q => q.type === 'boulders' ? Math.abs(q.z0 - zc) > 60 || Math.abs(q.x - X) > ew + 30 : q.z0 + (q.len || 0) < f.z0 - 36 || q.z0 > f.z0 + f.len + 6); Object.assign(f, { e, cut: M ? 3 : 1, send: true, over: null, grove: null }); e.feats.push(f); e.feats.sort((a, b) => a.z0 - b.z0);
       f.over = add({ x0, z0, x1: X + s * c * d1, z1: zc + k * d1, side: Q() < 0.5 ? -1 : 1, gap: f, zc, dg: d0 }); return true; }
@@ -1446,6 +1498,12 @@ function buildKicker(z, s, r, pit, sm, la = 32 + 3 * s, st = 0, M = null) {   //
     solved: Math.abs(landU(G) - uk - 0.33 * steep) < 1.2 };
 }
 const G_ = G;
+/* Some jumps are turned: they point along their trail, wherever it's heading across the hill. Those have yw set, face (sa, ca), start in the
+   middle of their ramp at (x, z0) and reach from za to zb down the hill. Every jump can be asked the same things: how far along it a spot is
+   (kU), how far off its middle (kS), and where a spot on it lies (kX, kZ). kH: the snow along its middle, zz being z0 + metres along. */
+const kU = (f, x, z) => f.yw ? (z - f.z0) * f.ca + (x - f.x) * f.sa : z - f.z0, kS = (f, x, z) => f.yw ? (x - f.x) * f.ca - (z - f.z0) * f.sa : x - f.x;
+const kX = (f, u, v = 0) => f.yw ? f.x + u * f.sa + v * f.ca : f.x + v, kZ = (f, u, v = 0) => f.yw ? f.z0 + u * f.ca - v * f.sa : f.z0 + u;
+const kA = f => f.yw ? f.za : f.z0, kB = f => f.yw ? f.zb : f.z0 + f.len, kH = (f, zz) => f.yw ? terrainH(kX(f, zz - f.z0), kZ(f, zz - f.z0), true) : terrainH(f.x, zz, true);
 function buildSegment(k) {
   const R = rng((Math.imul(k + 7919, 2654435761) ^ SEED) | 0), z0 = k * SEG, z1 = z0 + SEG, F = [], cliffs = [];
   if (k < 0) return { k, F, cliffs, end: z0 };   // clear, flat spawn above the run
@@ -1645,6 +1703,7 @@ function offp(x, z) {
 const featX = (f, z) => typeof f.follow === 'number' ? cx(z) + f.follow : f.follow ? cx(z) : f.x;   // some features bend with the trail
 const _segPair = [null, null];
 function segsAt(z) { const k = Math.floor(z / SEG); _segPair[0] = segment(k - 1); _segPair[1] = segment(k); return _segPair; }
+let noTurn = false;   // true: the snow as it lies without the turned jumps
 function featureD(x, z, phys) {   // height added by the man-made / natural features at (x, z)
   let D = 0, KM = 0;
   const pair = NET ? null : segsAt(z);
@@ -1652,7 +1711,7 @@ function featureD(x, z, phys) {   // height added by the man-made / natural feat
     const S = NET ? null : pair[0].k === Math.floor(z / SEG) ? pair[0] : pair[1];
     const features = NET ? bcRow(z).F : S.snow || S.F;
     for (let j = 0; j < features.length; j++) {
-    const f = features[j], u = z - f.z0;
+    const f = features[j]; if (f.yw && noTurn) continue; const u = f.yw ? (z - f.z0) * f.ca + (x - f.x) * f.sa : z - f.z0;
     if (u < 0 || u > f.len) continue;
     if (f.type === 'pipe') {
       const ad = Math.abs(x - f.x), t = (ad - f.fb) / f.Rp;
@@ -1701,7 +1760,7 @@ function featureD(x, z, phys) {   // height added by the man-made / natural feat
       continue;
     }
     if (f.type === 'kick') {
-      const v = Math.abs(x - f.x);
+      const v = f.yw ? Math.abs((x - f.x) * f.ca - (z - f.z0) * f.sa) : Math.abs(x - f.x);
       if (v > Math.max(f.hw, f.landHW) + (f.mountain ? 31 : 19)) continue;
       let d;
       if (u <= f.Lr) d = f.tanT * u * u / (2 * f.Lr);                       // takeoff ramp
@@ -3012,6 +3071,34 @@ const CH = 64, chunks = new Map(), chunkQueue = [];
 const _c = new THREE.Color(), _cs = new THREE.Color(), _cr = new THREE.Color();
 const SNOW_P = new THREE.Color(0.93, 0.94, 0.955), SNOW_G = new THREE.Color(0.80, 0.845, 0.905), ROCK = new THREE.Color(0.145, 0.165, 0.20);
 const sprayColour = new THREE.Color('#2c7656');   // park dye: a pine-green spray, soaked into the snow
+function turnParts(f) {   // the two pieces of it: takeoff and landing, each from u0 to u1 and as far as w either side
+  if (f.tp) return f.tp; const e = f.Lr + f.Bk, W = turnW(f), line = (a, b, d) => { const o = []; for (let q = a; q < b - d * 0.4; q += d) o.push(q); o.push(b); return o; }, both = a => [...a.slice().reverse().map(q => -q).filter(q => q < -1e-6), ...a];
+  const cut = f.hw, land = f.cut === 3 ? [...line(0, f.landHW * 0.42, 1), ...line(f.landHW * 0.42 + 0.8, W + 1.2, 0.95)] : [...line(0, f.landHW - 0.1, 1), f.landHW + 0.35, f.landHW + 0.75, f.landHW + 1.15, f.landHW + 1.5, f.landHW + 2.3];
+  return f.tp = [{ f, us: [-1.6, -0.8, ...line(0, f.Lr - 1, 0.75), ...[-0.5, -0.25, 0, 0.03, 0.1, 0.25, 0.5, 0.9].map(d => f.Lr + d), ...line(f.Lr + 1.4, e, 0.7), e + 0.6, e + 1.3], vs: both([...line(0, cut - 0.05, 1), cut + 0.05, cut + 0.14, cut + 0.24, cut + 0.34, cut + 0.45, cut + 1, cut + 1.8]) },
+    { f, us: [f.a - 1.6, f.a - 0.8, ...line(f.a, f.uk - 0.4, 0.7), f.uk, f.uk + 0.4, ...line(f.uk + 1, f.uk + 5, 1), ...line(f.uk + 6.4, f.len - 1, 1.7), f.len + 0.6], vs: both(land) }].map(p => Object.assign(p, { u0: p.us[0], u1: p.us[p.us.length - 1], w: p.vs[p.vs.length - 1] }));
+}
+function turnRects(xa, za, xb, zb) {   // the pieces that reach into this square of hill
+  const L = [], seen = new Set(); for (let k = Math.floor(za / SEG); k <= Math.floor(zb / SEG); k++) for (const f of segment(k).snow || []) { if (!f.yw || seen.has(f)) continue; seen.add(f);
+    for (const p of turnParts(f)) { const C = [[p.u0, -p.w], [p.u0, p.w], [p.u1, -p.w], [p.u1, p.w]].map(([u, v]) => [kX(f, u, v), kZ(f, u, v)]), x = C.map(c => c[0]), z = C.map(c => c[1]); if (Math.min(...x) < xb && Math.max(...x) > xa && Math.min(...z) < zb && Math.max(...z) > za) L.push(p); } }
+  return L;
+}
+function turnIn(L, x, z) { let m = -1; for (const p of L) { const u = kU(p.f, x, z), v = Math.abs(kS(p.f, x, z)); m = Math.max(m, Math.min(u - p.u0, p.u1 - u, p.w - v)); } return m; }   // how far inside one of them
+function* turnGeo(ci, cj) {   // the pieces whose middle lies in this square
+  const x0 = ci * CH, z0 = cj * CH, out = []; if (!KL || z0 + CH < 0) return out;
+  for (const p of turnRects(x0, z0, x0 + CH, z0 + CH)) {
+    const { f, us, vs, u0, u1 } = p, mx = kX(f, (u0 + u1) / 2), mz = kZ(f, (u0 + u1) / 2); if (mx < x0 || mx >= x0 + CH || mz < z0 || mz >= z0 + CH) continue; if (p.geo) { out.push(p.geo); continue; }
+    const N = vs.length, M = us.length, H = new Float32Array(N * M), pos = [], nor = [], col = [], uv = [], ix = [];
+    for (let j = 0; j < M; j++) { if (j % 3 === 2) yield; for (let i = 0; i < N; i++) H[j * N + i] = terrainH(kX(f, us[j], vs[i]), kZ(f, us[j], vs[i]), false); }
+    for (let j = 0; j < M; j++) { if (j % 8 === 7) yield; for (let i = 0; i < N; i++) {
+      const a = Math.max(0, i - 1), b = Math.min(N - 1, i + 1), c = Math.max(0, j - 1), d = Math.min(M - 1, j + 1), sv = (H[j * N + b] - H[j * N + a]) / (vs[b] - vs[a]), su = (H[d * N + i] - H[c * N + i]) / (us[d] - us[c]), x = kX(f, us[j], vs[i]), z = kZ(f, us[j], vs[i]), nx = -(su * f.sa + sv * f.ca), nz = -(su * f.ca - sv * f.sa), il = 1 / Math.hypot(nx, 1, nz);
+      pos.push(x, H[j * N + i], z); nor.push(nx * il, il, nz * il); _c.copy(SNOW_G).lerp(SNOW_P, sstep(0.1, 0.8, offp(x, z))); col.push(_c.r, _c.g, _c.b); uv.push(1, klGroom(x, z)); if (i && j) { const q = j * N + i; ix.push(q - N - 1, q - 1, q - N, q - N, q - 1, q); } } }
+    const rim = []; for (let i = 0; i < N; i++) rim.push(i); for (let j = 1; j < M; j++) rim.push(j * N + N - 1); for (let i = N - 2; i >= 0; i--) rim.push((M - 1) * N + i); for (let j = M - 2; j >= 0; j--) rim.push(j * N);   // and a hem all the way round
+    const v0 = N * M; for (const q of rim) { pos.push(pos[q * 3], pos[q * 3 + 1] - 1.6, pos[q * 3 + 2]); for (let a = 0; a < 3; a++) { nor.push(nor[q * 3 + a]); col.push(col[q * 3 + a]); } uv.push(uv[q * 2], uv[q * 2 + 1]); }
+    for (let i = 1; i < rim.length; i++) { const a = rim[i - 1], b = rim[i], c = v0 + i - 1, d = v0 + i; ix.push(a, c, b, b, c, d, a, b, c, b, d, c); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeBoundingSphere(); p.geo = g; out.push(g); yield;
+  }
+  return out;
+}
 function* chunkGeo(ci, cj, step) {
   const x0 = ci * CH, z0 = cj * CH, xs = [], zs = [], park = [];
   const n = CH / step | 0;
@@ -3024,7 +3111,7 @@ function* chunkGeo(ci, cj, step) {
   for (let k = Math.floor(z0 / SEG); k <= Math.floor((z0 + CH) / SEG); k++) {
     const S = segment(k);
     for (const f of S.snow || S.F) {
-      if ((f.type !== 'pipe' && f.type !== 'kick' && f.type !== 'ramp' && f.type !== 'quarter' && f.type !== 'table' && f.type !== 'wing' && f.type !== 'cone' && f.type !== 'donut') || park.includes(f)) continue;
+      if ((f.type !== 'pipe' && f.type !== 'kick' && f.type !== 'ramp' && f.type !== 'quarter' && f.type !== 'table' && f.type !== 'wing' && f.type !== 'cone' && f.type !== 'donut') || park.includes(f) || f.yw) continue;
       const span = f.type === 'pipe' ? f.hw : f.type === 'ramp' ? 4 : f.type === 'quarter' ? 8 + (f.wave ? Math.abs(f.wave[0]) : 0) : f.type === 'table' ? f.hw + 1 : f.type === 'cone' || f.type === 'donut' ? f.r + 1 : f.type === 'wing' ? f.A * 0.62 : f.landHW + (f.mega ? 14 : 8);
       if (f.x + span < x0 || f.x - span > x0 + CH || f.z0 > z0 + CH || f.z0 + f.len < z0) continue;
       park.push(f);
@@ -3074,14 +3161,14 @@ function* chunkGeo(ci, cj, step) {
   if (park.length) { unique(xs); unique(zs); }
   const N = xs.length, M = zs.length, B = N + 2;
   const X = [x0 - step, ...xs, x0 + CH + step], Z = [z0 - step, ...zs, z0 + CH + step];
-  const hb = new Float32Array(B * (M + 2));
-  for (let j = 0; j < M + 2; j++) { yield; for (let i = 0; i < B; i++) hb[j * B + i] = terrainH(X[i], Z[j], false); }
+  const hb = new Float32Array(B * (M + 2)), sunk = KL ? turnRects(x0 - step, z0 - step, x0 + CH + step, z0 + CH + step) : [], dip = sunk.length ? new Float32Array(B * (M + 2)) : null;   // under a turned jump the hill's own snow ducks out of the way
+  for (let j = 0; j < M + 2; j++) { yield; for (let i = 0; i < B; i++) { const k = j * B + i, m = dip ? turnIn(sunk, X[i], Z[j]) : 0; if (m > 0) { noTurn = true; hb[k] = terrainH(X[i], Z[j], false); noTurn = false; dip[k] = 0.9 * sstep(0.8, 2.4, m); } else hb[k] = terrainH(X[i], Z[j], false); } }
   const vN = N * M, sN = 2 * (N + M), pos = new Float32Array((vN + sN) * 3), nor = new Float32Array((vN + sN) * 3), col = new Float32Array((vN + sN) * 3), uv = new Float32Array((vN + sN) * 2);
   for (let j = 0; j < M; j++) { yield; for (let i = 0; i < N; i++) {
     const k = j * N + i, x = xs[i], z = zs[j], y = hb[(j + 1) * B + i + 1];
     const nx = (hb[(j + 1) * B + i] - hb[(j + 1) * B + i + 2]) / (X[i + 2] - X[i]), nz = (hb[j * B + i + 1] - hb[(j + 2) * B + i + 1]) / (Z[j + 2] - Z[j]);
     const il = 1 / Math.hypot(nx, 1, nz), ny = il;
-    pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
+    pos[k * 3] = x; pos[k * 3 + 1] = dip ? y - dip[(j + 1) * B + i + 1] : y; pos[k * 3 + 2] = z;
     nor[k * 3] = nx * il; nor[k * 3 + 1] = ny; nor[k * 3 + 2] = nz * il;
     const off = offp(x, z), steep = 1 - ny;
     uv[k * 2] = 1; uv[k * 2 + 1] = KL ? klGroom(x, z) : BC ? 0 : 1 - off;
@@ -3224,7 +3311,7 @@ function* buildChunk(ci, cj, step) {   // the old one stays until the new one's 
   const group = new THREE.Group();
   const mesh = new THREE.Mesh(yield* chunkGeo(ci, cj, step), snowMat);
   mesh.receiveShadow = true;
-  group.add(mesh);
+  group.add(mesh); for (const g of yield* turnGeo(ci, cj)) { const m = new THREE.Mesh(g, snowMat); m.receiveShadow = true; group.add(m); }
   yield; const trees = yield* chunkTrees(ci, cj, step); yield;
   if (trees) { trees.receiveShadow = true; group.add(trees); }
   const poles = step <= 2 ? chunkPoles(ci, cj) : null;
@@ -4265,7 +4352,7 @@ function updateLifts() {
 /* over the top of one: the jump that's built across a lift line pays extra, and says so */
 const OVER = { grove: ['over the pines', 300], under: ['over the other jump', 400], across: ['criss-crossed', 350], castle: ['off the castle', 500], crown: ['into the crown', 400] };
 function megaOver() {   // cleared a giant, and what was in the gap
-  if (R.state === 'air') { const f = kickGapAt(R.p.z); if (f && f.mega && !f.over && R.p.z > f.z0 + f.a && Math.abs(R.p.x - f.x) < f.landHW + 3 && R.airT > 1) TP.mo = f; for (const S of BCL) for (const q of S.rings) if ((R.prevP.z - q.z0) * (R.p.z - q.z0) <= 0 && Math.abs(R.p.x - q.x) < q.r) TP.rg = q; }
+  if (R.state === 'air') { const f = kickGapAt(R.p.z); if (f && f.mega && !f.over && kU(f, R.p.x, R.p.z) > f.a && Math.abs(kS(f, R.p.x, R.p.z)) < f.landHW + 3 && R.airT > 1) TP.mo = f; for (const S of BCL) for (const q of S.rings) if ((R.prevP.z - q.z0) * (R.p.z - q.z0) <= 0 && Math.abs(R.p.x - q.x) < q.r) TP.rg = q; }
   else if (R.state === 'wipe') { TP.mo = null; TP.rg = null; }
   else { for (const S of BCL) for (const q of S.rings) if ((R.prevP.z - q.z0) * (R.p.z - q.z0) <= 0 && Math.abs(R.p.x - q.x) < q.r) TP.rg = q;
     if (TP.rg) { TP.rg = null; if (ui === 'play') tpBonus('over the donut', 150); } if (TP.mo) { const f = TP.mo, k = f.grove ? 'grove' : f.stack ? 'under' : f.across ? 'across' : f.grp === 'castle' ? 'castle' : f.crown ? 'crown' : null; TP.mo = null; if (k && ui === 'play') tpBonus(...OVER[k]); } }
@@ -4280,9 +4367,9 @@ function updateSmoke(dt) {   // chimneys, the few near you
   for (const S of BCL) for (const h of S.huts) if (h.smoke && Math.abs(h.zc - R.p.z - 40) < 150 && Math.abs(h.x - R.p.x) < 130) { const [x, z] = hutXZ(h, h.smoke[0], h.smoke[2]); emit(x + (Math.random() - 0.5) * 0.3, h.y + h.smoke[1] + 0.3, z, 0.5 + 0.3 * Math.random(), 0.9 + 0.5 * Math.random(), 0.25, 5.5, 0.9 + 0.5 * Math.random(), 0.12, 1); }
 }
 function kickPanels(g, f) {   // the sawn-off sides of a takeoff carry the park's banners
-  const said = f.mega ? 'SEND IT' : 'TERRAIN PARK'; boards({ add() {} }, [[0, 0, 0, 0.01]], said); const mat = boardTexM.get(said), n = 12, u0 = f.Lr * 0.42, u1 = f.Lr - 0.25;
+  const said = f.mega ? 'SEND IT' : 'TERRAIN PARK'; boards({ add() {} }, [[0, 0, 0, 0.01]], said); const mat = boardTexM.get(said), n = 12, u0 = f.Lr * 0.42, u1 = f.Lr - 0.25, w = f.hw + 0.5;
   for (const s of [-1, 1]) {
-    const x = f.x + s * (f.hw + 0.5), v = [], uv = [], ix = []; for (let i = 0; i <= n; i++) { const u = lerp(u0, u1, i / n), z = f.z0 + u, lo = terrainH(x + s * 0.3, z, false), hi = terrainH(f.x + s * (f.hw - 0.3), z, false) - 0.28, t = s > 0 ? 1 - i / n : i / n, H = Math.max(0.05, hi - lo - 0.3); v.push(x, Math.max(lo + 0.05, hi - Math.min(H, 0.95)), z, x, hi, z); uv.push(t, 0, t, 1); if (i) { const q = i * 2; ix.push(q - 2, q - 1, q, q, q - 1, q + 1); } }
+    const v = [], uv = [], ix = []; for (let i = 0; i <= n; i++) { const u = lerp(u0, u1, i / n), x = kX(f, u, s * w), z = kZ(f, u, s * w), lo = terrainH(kX(f, u, s * (w + 0.3)), kZ(f, u, s * (w + 0.3)), false), hi = terrainH(kX(f, u, s * (f.hw - 0.3)), kZ(f, u, s * (f.hw - 0.3)), false) - 0.28, t = s > 0 ? 1 - i / n : i / n, H = Math.max(0.05, hi - lo - 0.3); v.push(x, Math.max(lo + 0.05, hi - Math.min(H, 0.95)), z, x, hi, z); uv.push(t, 0, t, 1); if (i) { const q = i * 2; ix.push(q - 2, q - 1, q, q, q - 1, q + 1); } }
     const G = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); G.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); G.setIndex(ix); G.computeVertexNormals(); const m = new THREE.Mesh(G, mat); m.receiveShadow = true; g.add(m);
   }
 }
@@ -4302,8 +4389,8 @@ function* decorOf(k, g) {
     if (f.type === 'kick') {
       if (f.cut && f.Hk > 1.9) kickPanels(g, f); if (f.castle) buildCastle(g, f); if (f.crown) crownBoards(g, f);
       for (const sd of [-1, 1]) {
-        snowFlag(g, f.x + sd * (f.hw + 0.45), f.z0 + f.Lr - 1.1, sd);
-        snowFlag(g, f.x + sd * (f.landHW + 0.45), f.z0 + f.uk, sd);
+        snowFlag(g, kX(f, f.Lr - 1.1, sd * (f.hw + 0.45)), kZ(f, f.Lr - 1.1, sd * (f.hw + 0.45)), sd);
+        snowFlag(g, kX(f, f.uk, sd * (f.landHW + 0.45)), kZ(f, f.uk, sd * (f.landHW + 0.45)), sd);
       }
     } else if (f.type === 'rail') { buildRail(g, f);
     } else if (f.type === 'distance') {
@@ -5579,11 +5666,12 @@ const R = {
 const _f = new V3(), _l = new V3(), _n = new V3(), _acc = new V3(), _tmp = new V3(), _tmp2 = new V3(), _bx = new V3(), _by = new V3(), _bz = new V3(), _mb = new THREE.Matrix4();
 function onRampAt(p) {   // on a kicker's takeoff: S there is a back flip being loaded up, not the brakes
   const f = kickGapAt(p.z);
-  return !!f && p.z < f.z0 + f.Lr + 0.5 && Math.abs(featureD(p.x, p.z, true)) > 0.05;
+  return !!f && kU(f, p.x, p.z) < f.Lr + 0.5 && Math.abs(featureD(p.x, p.z, true)) > 0.05;
 }
 function kickGapAt(z) {   // the kicker whose takeoff/gap/landing face spans z (you can't climb out of a gap)
-  let best = null; for (let kk = Math.floor(z / SEG) - 2; kk <= Math.floor(z / SEG); kk++) for (const f of segment(kk).F)
-    if (f.type === 'kick' && z > f.z0 - 2 && z < f.z0 + f.uk + 2 && (!RAIL || Math.abs(R.p.x - f.x) < f.landHW + 3) && (!best || Math.abs(R.p.x - f.x) < Math.abs(R.p.x - best.x))) { if (!RAIL) return f; best = f; }
+  let best = null; for (let kk = Math.floor(z / SEG) - 2; kk <= Math.floor(z / SEG) + (KL ? 1 : 0); kk++) for (const f of segment(kk).F)
+    if (f.yw) { const u = kU(f, R.p.x, z), v = Math.abs(kS(f, R.p.x, z)); if (u > -2 && u < f.uk + 2 && v < f.landHW + 3 && (!best || v < Math.abs(kS(best, R.p.x, z)))) best = f; }
+    else if (f.type === 'kick' && z > f.z0 - 2 && z < f.z0 + f.uk + 2 && (!RAIL || Math.abs(R.p.x - f.x) < f.landHW + 3) && (!best || Math.abs(R.p.x - f.x) < Math.abs(kS(best, R.p.x, z)))) { if (!RAIL) return f; best = f; }
   return best;
 }
 function clearX(z, x) {   // the nearest open snow to x: off a tree island, and not in anybody's branches
@@ -5633,10 +5721,10 @@ const inKlPipe = p => { const f = klFeature('pipe', p.z); return !!f && Math.abs
 function klRespawn(z) {   // back up your own trail a little, clear of anything built, so you can go at it again
   const e = R.wipeE && z >= R.wipeE.z0 && z <= R.wipeE.z1 + 30 ? R.wipeE : lineOf(R.p.x, Math.max(1, z)), low = e ? e.z0 + 4 : 0; let zz = Math.min(z - 30, e ? e.z1 : z);
   if (!e || zz <= 0) return spawnAt(Math.max(zz, -28), 7);
-  const busy = q => e.feats.some(f => f.type === 'kick' ? q > f.z0 - (f.mega ? 40 : 32) && q < f.z0 + (f.mega ? f.uk + f.HL / f.sL + 8 : f.len - 6) : f.type === 'rail' ? q > (f.ramp ? f.ramp.z0 : f.z0 - 9) - 16 && q < f.z0 + f.len + 3 : f.type === 'cone' || f.type === 'donut' || f.type === 'wing' ? q > f.z0 - 26 && q < f.z0 + f.len + 4 : f.type === 'drop' && q > f.z0 - 10 && q < f.z0 + f.rise + 8);
+  const busy = q => e.feats.some(f => f.yw ? q > kZ(f, f.giant ? -70 : f.mega ? -40 : -26) && q < kZ(f, f.len + 2) : f.type === 'kick' ? q > f.z0 - (f.mega ? 40 : 32) && q < f.z0 + (f.mega ? f.uk + f.HL / f.sL + 8 : f.len - 6) : f.type === 'rail' ? q > (f.ramp ? f.ramp.z0 : f.z0 - 9) - 16 && q < f.z0 + f.len + 3 : f.type === 'cone' || f.type === 'donut' || f.type === 'wing' ? q > f.z0 - 26 && q < f.z0 + f.len + 4 : f.type === 'drop' && q > f.z0 - 10 && q < f.z0 + f.rise + 8);
   for (let n = 0; n < 60 && zz > low && busy(zz); n++) zz -= 6;
   zz = Math.max(zz, Math.min(low, z)); R.p.x = bcAt(e, 'x', zz); const big = e.feats.find(f => f.mega && f.z0 > zz && f.z0 - zz < 130);
-  spawnAt(zz, big ? clamp(Math.sqrt(big.v * big.v + 2 * G * big.Hk * 0.6 - 3.6 * (big.z0 - zz)), 7, 23) : 7);   // back above a giant you're already rolling, or you'd never clear it
+  spawnAt(zz, big ? clamp(Math.sqrt(big.v * big.v + 2 * G * big.Hk * 0.6 - 3.6 * (big.z0 - zz)), 7, big.giant ? 27 : 23) : 7);   // back above a giant you're already rolling, or you'd never clear it
 }
 function klHit(p) {   // huts, lift towers and the legs of a station
   for (const S of BCL) {
@@ -5673,7 +5761,7 @@ function spawnAt(z, speed) {
   R.noRail = 0; R.fromRail = null; R.jib = false; if (SP && z <= -30) parkReset(); if (KL && z <= -34) { parkReset(); tpReset(); } if (GS && z <= 0) raceReset();
   let zz = z, x;
   const gk = kickGapAt(z);
-  if (gk && z > gk.z0 + gk.Lr) { zz = gk.z0 + gk.uk + 8; x = gk.x; }   // cased it: back on your feet on the landing
+  if (gk && kU(gk, R.p.x, z) > gk.Lr) { zz = kZ(gk, gk.uk + 8); x = kX(gk, gk.uk + 8); }   // cased it: back on your feet on the landing
   else {
     for (let tries = 0; tries < 30 && Math.abs(featureD(lineX(zz), zz, true)) > 0.2; tries++) zz -= 8;   // never on a kicker
     x = clearX(zz, lineX(zz));
@@ -5712,7 +5800,7 @@ function stepRider(dt) {
   if (GS && raceHold(dt)) return; if (BI && BIA.on) return biaStep(dt);
   if (heldGrab()) { R.lastG = heldGrab(); R.lastGT = 0; } else R.lastGT += dt;
   const gk = R.state !== 'air' ? kickGapAt(R.p.z) : null;   // stuck in a jump's gap (cased it): no downhill progress for 2 s → back on the landing
-  if (gk && R.p.z > gk.z0 + gk.Lr + 1) {
+  if (gk && kU(gk, R.p.x, R.p.z) > gk.Lr + 1) {
     if (R.p.z > (R.gapZ || -1e9) + 1) { R.gapZ = R.p.z; R.stallT = 0; }
     else if ((R.stallT += dt) > 2) { R.stallT = 0; R.gapZ = -1e9; respawnBack(R.p.z); }
   } else { R.stallT = 0; R.gapZ = -1e9; }
@@ -5730,7 +5818,7 @@ function stepRider(dt) {
    He leaves the snow when it drops away faster than he can fall, never before and never later. */
 const LEGS = 30, _bn = new V3(), _bd = new V3();   // m/s2: about as hard as legs can push a body
 function kickerHere(p) {   // on a kicker's takeoff, shoulders and all
-  const f = kickGapAt(p.z); return f && p.z < f.z0 + f.Lr + 1.2 && Math.abs(p.x - f.x) < f.hw * 2.1 + 0.6 ? f : null;
+  const f = kickGapAt(p.z); return f && kU(f, p.x, p.z) < f.Lr + 1.2 && Math.abs(kS(f, p.x, p.z)) < f.hw * 2.1 + 0.6 ? f : null;
 }
 const built = p => R.onBox || _n.y < 0.7 || !!wallAt(p.x, p.z) || !!kickerHere(p) || (RAIL && (!!spRampAt(p) || !!spWall(p))) || (KL ? inKlPipe(p) : planAt(p.z).course?.type === 'pipe');
 function snowUnder(x, z, a, b = 0.8) {   // height under the boots, slope over the length and width of the skis
@@ -5945,7 +6033,7 @@ function comOffset(Q = R.Q) {
 function takeOff(popped, s0 = 0) {
   const W = R.wall = _hwa; _hwa = null; R.popT = 0; R.free = !!W || !!wallAt(R.p.x, R.p.z);
   R.fromRail = null; { const f = RAIL && s0 === 0 ? spRampAt(R.p) : null; R.jib = !!f; if (f) railAim(f); }
-  { const f = kickerHere(R.p); if (f && Math.abs(R.p.x - f.x) > f.hw * 0.9) { const zl = f.z0 + f.Lr - 0.1, lip = terrainH(f.x, zl, true) - terrainH(f.x, zl - 1, true); R.v.y = Math.min(R.v.y, Math.max(0.1, lip) * Math.hypot(R.v.x, R.v.z) + (popped ? 5.8 : 0)); } }
+  { const f = kickerHere(R.p); if (f && Math.abs(kS(f, R.p.x, R.p.z)) > f.hw * 0.9) { const zl = f.z0 + f.Lr - 0.1, lip = kH(f, zl) - kH(f, zl - 1); R.v.y = Math.min(R.v.y, Math.max(0.1, lip) * Math.hypot(R.v.x, R.v.z) + (popped ? 5.8 : 0)); } }
   R.state = 'air'; R.airT = 0; R.vary = Math.round(Math.random() * 100) / 100;   // every air gets its own style
   _plT = 0;
   // body frame at takeoff: heading, pitched to the snow you left (nose up off a kicker)
@@ -6158,7 +6246,7 @@ function land(g) {
   if (curl) R.dbgLand.pipe = 1; if (tilt > (curl ? 1.4 : 1.0)) return wipe(flips || Math.abs(R.phi - fs) > 1 ? (R.phi - fs > 0 ? 'Over-rotated' : 'Under-rotated') : 'Landed on your back');
   if (!curl && yd > (n.y < 0.8 ? 1.5 : R.fromRail ? 1.6 : 1.2)) return wipe('Landed sideways');   // a steep wall is more forgiving about direction
   const Cb = courseOf(sectionAt(R.p.z)), onBig = Cb && Cb.type === 'distance' && R.p.z > Cb.ramp && R.p.z < Cb.ramp + 620;
-  const onGap = !onBig && (() => { for (let kk = Math.floor(R.p.z / SEG) - 3; kk <= Math.floor(R.p.z / SEG); kk++) for (const f of segment(kk).F) if ((f.mountain || f.send) && (!KL || Math.abs(R.p.x - f.x) < f.landHW + 5) && R.p.z > f.z0 + f.a - 4 && R.p.z < f.z0 + f.len + 60) return true; return false; })();
+  const onGap = !onBig && (() => { for (let kk = Math.floor(R.p.z / SEG) - 3; kk <= Math.floor(R.p.z / SEG); kk++) for (const f of segment(kk).F) if (f.yw) { const u = kU(f, R.p.x, R.p.z); if (u > f.a - 4 && u < f.len + 40 && Math.abs(kS(f, R.p.x, R.p.z)) < f.landHW + 5) return true; } else if ((f.mountain || f.send) && (!KL || Math.abs(R.p.x - f.x) < f.landHW + 5) && R.p.z > f.z0 + f.a - 4 && R.p.z < f.z0 + f.len + 60) return true; return false; })();
   if (vn > (onBig || onGap ? 36 : NET ? 17 + 7 * offp(R.p.x, R.p.z) : 17)) return wipe('Flat-landed from the sky');   // Big Air and mountain gaps: send it and ride away   // Big Air: legs of steel - send it and ride away
   const bad = Math.max(tilt / (curl ? 0.9 : 0.52), curl ? 0 : yd / 0.55, vn / (curl ? 16 : 13), R.holdingAtLand ? 1.15 : 0) * (big ? 1 : 0.6);
   const grade = bad < 0.45 ? 'Stomped' : bad < 1 ? 'Clean' : 'Sketchy';
@@ -6861,8 +6949,9 @@ function railOff(popped, fell, hop) {
 }
 function cutSide(p, v) {   // brushed the sawn-off side of a jump or a block: you scrape along it, no drama
   for (const f of KL ? bcRow(p.z).F : SPC.F) {
-    const u = p.z - f.z0; if (u < 0 || u > f.len || !(f.type === 'table' || f.type === 'kick' && f.cut && (f.cut > 1 || u <= f.Lr + f.Bk))) continue;
-    const w = f.type === 'table' ? f.hw + 0.4 : lerp(f.hw, f.landHW, sstep(f.Lr, f.a, u)) + (u <= f.Lr + f.Bk ? 0.45 : 1.5), dx = p.x - f.x, s = Math.sign(dx) || 1; if (Math.abs(dx) > w || Math.abs(dx) < w - 2.2) continue;
+    const u = kU(f, p.x, p.z); if (u < 0 || u > f.len || !(f.type === 'table' || f.type === 'kick' && f.cut && (f.cut > 1 || u <= f.Lr + f.Bk))) continue;
+    const w = f.type === 'table' ? f.hw + 0.4 : lerp(f.hw, f.landHW, sstep(f.Lr, f.a, u)) + (u <= f.Lr + f.Bk ? 0.45 : 1.5), dx = kS(f, p.x, p.z), s = Math.sign(dx) || 1; if (Math.abs(dx) > w || Math.abs(dx) < w - 2.2) continue;
+    if (f.yw) { p.x = kX(f, u, s * (w + 0.12)); p.z = kZ(f, u, s * (w + 0.12)); let a = v.x * f.sa + v.z * f.ca, b = v.x * f.ca - v.z * f.sa; if (b * s < 0.4) b = s * 0.4; a *= 0.97; v.x = a * f.sa + b * f.ca; v.z = a * f.ca - b * f.sa; R.bv.copy(v); return true; }
     p.x = f.x + s * (w + 0.12); if (v.x * s < 0.4) v.x = s * 0.4; v.z *= 0.97; R.bv.copy(v); return true;
   }
   return false;
@@ -7570,9 +7659,9 @@ function autopilot() {
     const course = courseOf(sectionAt(z));
     const bigRun = course && course.type === 'distance' && z >= course.c - 45 && z < course.ramp + 25;
     const bigJump = bigRun ? segment(Math.floor(course.ramp / SEG)).F.find(f => f.type === 'kick' && f.distance && f.z0 === course.ramp) : null;
-    const k = bigJump || (KL ? on.feats.filter(f => f.type === 'kick' && f.z0 + f.Lr > z && f.z0 < z + 70).sort((a, b) => a.z0 - b.z0 || Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0] || null : nextKicker(z)), jib = KL && !k && on.type === 'park' ? on.feats.filter(f => f.type === 'rail' && f.ramp && f.ramp.z0 + 8 > z && f.ramp.z0 < z + 60).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0] : null;
+    const k = bigJump || (KL ? on.feats.filter(f => f.type === 'kick' && kZ(f, f.Lr) > z && f.z0 < z + 70).sort((a, b) => a.z0 - b.z0 || Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0] || null : nextKicker(z)), jib = KL && !k && on.type === 'park' ? on.feats.filter(f => f.type === 'rail' && f.ramp && f.ramp.z0 + 8 > z && f.ramp.z0 < z + 60).sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0] : null;
     let lz = z + 12 + R.speed * 0.4;
-    let lx = k && k.xing ? k.x + apX(lz) - apX(k.z0 + k.Lr * 0.55) : k ? k.x : apX(lz) + Math.sin(lz / 36) * apW(lz) * 0.45;
+    let lx = k && k.yw ? apX(lz) : k ? k.x : apX(lz) + Math.sin(lz / 36) * apW(lz) * 0.45;
     for (let kk = Math.floor(z / SEG) - 1; kk <= Math.floor(z / SEG) + 1; kk++) for (const f of segment(kk).F)   // steer around boxes
       if (f.type === 'box' && f.z0 + f.len > z - 1 && f.z0 < z + 50 && (!k || f.z0 < k.z0)) {
         const xp = p.x + (lx - p.x) * clamp((f.z0 - z) / (lz - z), 0, 1.5);   // where this line crosses the box
@@ -7617,7 +7706,7 @@ function autopilot() {
     const cl = nextCliff(z), ze = zoneEnv(z + 20), inCourse = courseEnv(z) > 0.5 ? course : null;
     let bend = 0; for (let u = 5; u < 45; u += 10) bend = Math.max(bend, Math.abs(apD(z + u + 10) - apD(z + u)) / 10);
     const want = k ? kV(k) : cl ? 13 : ze > 0.2 ? 11.5 : inCourse ? (inCourse.type === 'slalom' ? 12 : inCourse.type === 'distance' ? 24 : 15) : clamp(2.1 / Math.sqrt(bend + 0.001), 11, 25);
-    const approach = k && z < k.z0 + k.Lr - 0.5;
+    const approach = k && (k.yw ? kU(k, p.x, z) < k.Lr - 0.5 : z < k.z0 + k.Lr - 0.5);
     const projected = approach ? predictLipSpeed(k) : spd;
     AUTO.tuck = approach ? (projected < want - 0.4 ? 1 : 0) : spd < want - 2 ? 1 : 0;
     AUTO.scrub = approach ? (projected > want + 1 && k.z0 - z > 5 ? 1 : 0) : spd > want + 2.5 && !k ? 1 : 0;
@@ -8524,11 +8613,14 @@ function crowdWay(n) {   // which way at the intersection: mostly where most peo
   bcTo(n.e.z1 + 5); const o = n.e.B.out, w = o.map(e => crowdBusy(e) * (jumpLine(e) ? n.K.fly ? 1.5 : n.kind === 'carver' ? 0.2 : 0 : 1) * (n.kind === 'learner' && (e.lv > 0 && e.type !== 'main' || e.type === 'park') ? 0 : e.type === 'back' && n.kind !== 'carver' ? 0 : 1)); let r = Math.random() * w.reduce((a, b) => a + b, 0);
   for (let i = 0; i < o.length; i++) if (w[i] > 0 && (r -= w[i]) <= 0) return o[i]; return o.find(e => e.type === 'main') || o[0];
 }
+function turnWall(f) {   // the same for a turned jump, seen from up the hill
+  const m = f.sa / f.ca, w = z => (kU(f, f.x + (z - f.z0) * m, z) < f.Lr + f.Bk + 2 || f.xing ? f.hw : f.landHW) / f.ca + 0.8, x = z => f.x + (z - f.z0) * m; return { f, a: kZ(f, -9), b: kZ(f, f.xing ? f.a : f.len - 4), l: z => x(z) - w(z), r: z => x(z) + w(z) };
+}
 function crowdWalls(e) {   // what he has to go round on this trail: { a, b: from where to where down it, l, r: from where to where across it }
   if (e.cw) return e.cw; const L = e.cw = [], S = BCL.find(q => q.lines.includes(e) || q.links.includes(e));
-  if (e.mate) for (const f of e.mate.feats) if (f.xing) L.push({ a: f.z0 - 9, b: f.z0 + f.a, l: () => f.x - f.hw - 0.8, r: () => f.x + f.hw + 0.8 });
+  if (e.mate) for (const f of e.mate.feats) if (f.xing) L.push({ ...turnWall(f), f: null, b: kZ(f, f.Lr + f.Bk + 2) });
   for (const f of e.feats) {
-    if (f.xing) L.push({ f, a: f.z0 - 9, b: f.z0 + f.a, l: () => f.x - f.hw - 0.8, r: () => f.x + f.hw + 0.8 });
+    if (f.yw) L.push(turnWall(f));
     else if (f.type === 'donut') L.push({ soft: 0.25, a: f.z0, b: f.z0 + f.len, l: () => f.x - f.r, r: () => f.x + f.r });
     else if (f.type === 'kick') L.push({ f, a: f.z0 - 12, b: f.z0 + f.len - 4, l: () => f.x - f.landHW - 0.8, r: () => f.x + f.landHW + 0.8 });
     else if (f.type === 'rail') L.push({ a: (f.ramp ? f.ramp.z0 : f.z0) - 3, b: f.z0 + f.len + 1.5, l: z => (z < f.z0 ? f.x : railX(f, z)) - 2, r: z => (z < f.z0 ? f.x : railX(f, z)) + 2 });
@@ -8624,14 +8716,14 @@ function crowdThink(n) {   // looks four seconds ahead and picks the clearest wa
     const f = w.f; n.no = f; if (!f.distance && f.size < 0.72 && Math.random() < n.K.send * (L.type === 'park' ? 1.7 : 1) && !(R.p.z > n.z - 60 && R.p.z < f.z0 + 90 && lineOf(R.p.x, R.p.z) === L) && !C.list.some(m => m.jump === f)) n.jump = f; }
 }
 function flyV(f) {   // how fast down the hill he has to leave this lip to come down on the landing
-  if (f.cwV) return f.cwV; const l = f.z0 + f.Lr, at = z => terrainH(f.x, z, true), H = landLine(f), y0 = at(l - 0.05), s = (y0 - at(l - 0.85)) / 0.8, want = f.uk + (f.mega ? 7 : 3.5), run = v => { let y = y0, w = s * v, z = l; for (let i = 0; i < 700; i++) { w -= G * 0.01; y += w * 0.01; z += v * 0.01; if (z > l + 1 && y < H(z)) break; } return z - f.z0; };
+  if (f.cwV) return f.cwV; const l = f.z0 + f.Lr, at = z => kH(f, z), H = landLine(f), y0 = at(l - 0.05), s = (y0 - at(l - 0.85)) / 0.8, want = f.uk + (f.giant ? 9 : f.mega ? 7 : 3.5), run = v => { let y = y0, w = s * v, z = l; for (let i = 0; i < 700; i++) { w -= G * 0.01; y += w * 0.01; z += v * 0.01; if (z > l + 1 && y < H(z)) break; } return z - f.z0; };
   let a = 6, b = 34; for (let i = 0; i < 16; i++) { const m = (a + b) / 2; if (run(m) < want) a = m; else b = m; } return f.cwV = (a + b) / 2;
 }
 function flyNext(n, L) {   // the next one down that he can get to and nobody's just about to use
   const V = Math.max(8, n.v), C = CROWD, open = []; let z0 = 1e9;
-  for (const f of L.feats) if (f.type === 'kick' && !f.over && f.solved && f !== n.no) { const d = f.z0 - n.z; if (d < 16 || d > 105) continue; const gx = f.xing ? f.x - bcAt(L, 'x', f.z0 + f.Lr * 0.55) + bcAt(L, 'x', n.z) : f.x; if (Math.abs(gx - n.x) > (d - 8) / V * 3.6) continue;
-    if (C.list.some(m => m !== n && m.jump === f && Math.abs(m.z - n.z) < 15)) continue; if (R.state !== 'air' && R.p.z > n.z - 12 && R.p.z < f.z0 + 4 && Math.abs(R.p.x - f.x) < 5 && ui === 'play') continue;   // you were first
-    let ok = true; for (const w of crowdWalls(L)) { if (w.f === f || w.soft || w.b < n.z || w.a > f.z0) continue; for (let z = Math.max(w.a, n.z + 1); ok && z < Math.min(w.b, f.z0); z += 4) { const x = f.xing ? n.x + (f.x - n.x) * sstep(0, 1, (z - n.z) / d) : n.x + (f.x - n.x) * Math.min(1, (z - n.z) / (d * 0.75)); if (x > w.l(z) - 0.4 && x < w.r(z) + 0.4) ok = false; } if (!ok) break; }
+  for (const f of L.feats) if (f.type === 'kick' && !f.over && f.solved && f !== n.no) { const d = f.z0 - n.z; if (d < 16 || d > 105) continue; const gx = f.yw ? bcAt(L, 'x', n.z) : f.x; if (Math.abs(gx - n.x) > (d - 8) / V * 3.6) continue;
+    if (C.list.some(m => m !== n && m.jump === f && Math.abs(m.z - n.z) < 15)) continue; if (R.state !== 'air' && R.p.z > n.z - 12 && R.p.z < f.z0 + 4 && Math.abs(f.yw ? kS(f, R.p.x, R.p.z) : R.p.x - f.x) < 5 && ui === 'play') continue;   // you were first
+    let ok = true; for (const w of crowdWalls(L)) { if (w.f === f || w.soft || w.b < n.z || w.a > f.z0) continue; for (let z = Math.max(w.a, n.z + 1); ok && z < Math.min(w.b, f.z0); z += 4) { const x = f.yw ? bcAt(L, 'x', z) + (n.x - gx) * (1 - Math.min(1, (z - n.z) / (d * 0.75))) : n.x + (f.x - n.x) * Math.min(1, (z - n.z) / (d * 0.75)); if (x > w.l(z) - 0.4 && x < w.r(z) + 0.4) ok = false; } if (!ok) break; }
     if (ok) { open.push(f); z0 = Math.min(z0, f.z0); } }
   const near = open.filter(f => f.z0 < z0 + 26); if (!near.length) return null; const big = near.filter(f => f.mega); return big.length && Math.random() < 0.6 ? big[Math.floor(Math.random() * big.length)] : near[Math.floor(Math.random() * near.length)];
 }
@@ -8651,12 +8743,15 @@ function crowdRide(n, dt) {   // the skiing itself
   let amp = Math.min(n.a1 ?? n.a0, Math.max(0.4, W - Math.abs(n.goal) + 0.4), 0.80 * n.v / w, Math.max(0.5, n.room ?? 9)) * (1 - 0.5 * n.calm), vt = n.vb * clamp(0.52 + 1.9 * tilt, 0.55, 1.18) * (n.fear > 0 ? 1.5 : 1), gain = 2.4;
   { const q = 6 + n.v * 1.1, bend = Math.abs(cwX(n, n.z + q + 9) - 2 * cwX(n, n.z + q) + cwX(n, n.z + q - 9)) / 81; vt = Math.min(vt, Math.sqrt((K.plow ? 2.2 : 4.6) / (bend + 0.008))); }
   if (n.tight && !f) vt = Math.min(vt, 7.5); if (n.pal) vt += clamp((n.pal.z - 5 - n.z) * 0.22, -2.5, 3); if (n.mode === 'pull') { n.goal = n.side * Math.max(2, W); amp *= 0.3; const d = Math.abs(n.x - X0 - n.goal); vt = d < 2.2 ? 0 : Math.min(vt, 3 + d); }
-  if (f && f.solved && (n.K.fly || f.mega)) {   // lined up on it, at just the right speed. Over a crossing he times it by whoever's coming the other way
-    const mid = f.xing ? bcAt(n.e, 'x', f.z0 + f.Lr * 0.55) : 0, b = f.xing ? f.x - mid : f.x - X0, lip = f.z0 + f.Lr;
-    if (!n.off && (n.z > lip + 8 || n.z > f.z0 - 5 && n.z < lip && Math.abs(n.x - (f.xing ? X0 + b : f.x)) > f.hw - 0.9)) n.jump = null; else if (!n.off) { n.goal = b; n.calm = 1; amp = 0; gain = 5; const go = flyV(f), d = f.z0 - n.z; vt = Math.min(Math.sqrt(go * go + 5.5 * Math.max(0, d)), Math.max(go, n.vb + 2)) / Math.max(0.8, Math.cos(n.psi));
-      if (f.xing && d > 14) { let p = null; if (ui === 'play' && R.state === 'ride' && Math.abs(R.p.z - n.z) < 45 && R.p.z < f.z0 && Math.abs(R.p.x - n.x) > 7 && R.speed > 8) p = R.p; else for (const m of C.list) if (m !== n && m.e !== n.e && m.jump && m.jump.xing && m.jump.z0 === f.z0 && !m.off && Math.abs(m.z - n.z) < 45) { p = m; break; } if (p) vt += clamp((p.z + (n.so || 0) - n.z) * 0.5, -4.5, 5) * Math.min(1, (d - 14) / 25); } n.brake = 99; }
+  if (f && f.solved && (n.K.fly || f.mega)) {   // lined up on it, at just the right speed. Over a crossing he times it by whoever's coming the other way: just ahead or just behind, never both at once
+    const b = f.yw ? 0 : f.x - X0, lip = kZ(f, f.Lr);
+    if (!n.off && (n.z > lip + 8 || n.z > f.z0 - 5 && n.z < lip && Math.abs(f.yw ? kS(f, n.x, n.z) : n.x - f.x) > f.hw - 0.9)) n.jump = null; else if (!n.off) { n.goal = b; n.calm = 1; amp = 0; gain = 5; const go = flyV(f), d = f.z0 - n.z; vt = Math.min(Math.sqrt(go * go + 5.5 * Math.max(0, d)), Math.max(go, n.vb + 2)) / (f.yw ? 1 : Math.max(0.8, Math.cos(n.psi)));
+      if (f.xing && f.tw && d > 6) {   // gap: how much further he has to go to the crossing than whoever's nearest to meeting him there
+        const o = f.tw, far = (j, z) => (kZ(j, j.Lr) - z) / j.ca + j.cd, me = far(f, n.z); let gap = 1e9; for (const m of C.list) if (m !== n && m.e !== n.e && m.jump === o) { const g = me - far(o, m.z); if (Math.abs(g) < Math.abs(gap)) gap = g; }
+        if (ui === 'play' && R.p.z < o.z0 + 40 && lineOf(R.p.x, R.p.z) === o.e && R.speed > 8) gap = me - far(o, R.p.z); const free = !C.list.some(m => m !== n && m.e === n.e && m.z > n.z - 3 && m.z < n.z + 30);
+        if (Math.abs(gap) < 45) { const way = Math.abs(gap) > 2 ? Math.sign(gap) : n.e.weave === 1 ? 1 : -1, off = gap - way * 13; if (free || off * way < 0) vt += clamp(off * 0.6, -6, 5) * Math.min(1, (d - 6) / 18); } } n.brake = 99; }
   } else if (f) { if (!n.off && n.z > f.z0 + f.Lr + 8 || Math.abs(n.x - f.x) > 2.2 && n.z > f.z0 - 7) n.jump = null; else { n.goal = f.x - cwX(n, n.z); n.calm = 1; amp = 0; vt = kV(f) / 1.03; gain = 5; } }
-  vt = Math.min(vt, n.brake); const acc = f && n.K.fly ? clamp(Math.abs(vt * vt - n.v * n.v) / (2 * Math.max(3, f.z0 + f.Lr * 0.5 - n.z)), 3.4, 13) : f ? clamp((vt * vt - n.v * n.v) / (2 * Math.max(4, f.z0 + f.Lr - n.z)), 3, 14) : vt < n.v ? n.mode === 'pull' ? 4.5 : n.brake < 90 ? 4.2 : n.K.fly ? 3.2 : 1.8 : 1.7; if (!n.off || f && n.z < f.z0 + f.Lr) n.v += clamp(vt - n.v, -acc * dt, acc * dt);
+  vt = Math.min(vt, n.brake); const acc = f && n.K.fly ? clamp(Math.abs(vt * vt - n.v * n.v) / (2 * Math.max(3, (kZ(f, f.Lr * 0.5) - n.z) / (f.ca || 1))), 3.4, 13) : f ? clamp((vt * vt - n.v * n.v) / (2 * Math.max(4, f.z0 + f.Lr - n.z)), 3, 14) : vt < n.v ? n.mode === 'pull' ? 4.5 : n.brake < 90 ? 4.2 : n.K.fly ? 3.2 : 1.8 : 1.7; if (!n.off || f && n.z < kZ(f, f.Lr)) n.v += clamp(vt - n.v, -acc * dt, acc * dt);
   n.amp += clamp(amp - n.amp, -5 * dt, 1.7 * dt); const most = f ? 4.5 : n.hurry ? 6 : Math.min(n.tight ? 4 : 2.6, 0.3 * n.v + 0.4), bw = clamp((n.goal - n.b) * (n.hurry ? 3.4 : f ? 2 : 0.9), -most, most); n.bv += clamp(bw - n.bv, -(n.hurry ? 16 : 3.2) * dt, (n.hurry ? 16 : 3.2) * dt); n.b += n.bv * dt;
   const vz = n.v * Math.cos(n.psi), dX = (cwX(n, n.z + 2) - cwX(n, n.z - 1)) / 3, lat = dX * vz + n.bv + n.amp * w * Math.cos(n.ph) + gain * (X0 + n.b + n.amp * Math.sin(n.ph) - n.x), want = Math.asin(clamp(lat / Math.max(2.5, n.v), -0.86, 0.86)), yr0 = n.off ? 0 : clamp(wrapPi(want - n.psi) * 6.5, -2.3, 2.3);
   n.yr += (yr0 - n.yr) * (1 - Math.exp(-dt * 11)); n.psi += n.yr * dt; if (n.mode === 'pull' && n.v < 0.4) { n.mode = 'rest'; n.wait = cwR(7, 22); n.rs = -n.side; n.rest0 = 1; }
@@ -8756,8 +8851,8 @@ function crowdBody(n, dt) {   // feet on the snow, or off it, and the figure put
     if (n.shot || g.t < 1.8 || !g.sleep && g.t < 5) return; n.rag = null; n.down = 1.6; ragPose(g); _ra.set(g.p[33] + g.p[36] - 2 * g.c.x, 0, g.p[35] + g.p[38] - 2 * g.c.z); if (_ra.lengthSq() > 0.01) n.psi = Math.atan2(_ra.x, _ra.z); n.side = wrapPi(n.psi - Math.atan2(n.nrm.x, n.nrm.z)) > 0 ? 1 : -1; n.y = terrainH(n.x, n.z, true); { const t = ground(n.x, n.z); n.nrm.copy(t.n); } q.fromRag = g; n.spin = n.fl = 0; n.turn = n.flip = 0; }
   if (n.skisOff && (!n.down || n.down > 4)) { n.skisOff = 0; skisBack(n.q); }
   const q = n.q, A = q.A, r = q.sk.root, h = terrainH(n.x, n.z, true), f = n.jump, was = n.y;
-  if (n.off) { n.air += dt; n.vy -= G * dt; n.y += n.vy * dt; if (n.y <= h) { n.land = clamp((n.air - 0.2) * 0.7, 0.1, 0.8); n.y = h; n.off = 0; n.vy = 0; if (!f || n.z > f.z0 + f.Lr) n.jump = null; n.grab = null; if (n.bail) { n.bail = 0; crowdDown(n, Math.sin(n.psi) * n.v, Math.cos(n.psi) * n.v); } n.psi = wrapPi(n.psi); n.spin = 0; if (n.land > 0.3) burst(cwV.set(n.x, n.y, n.z), cwN.set(Math.sin(n.psi) * n.v, 0, Math.cos(n.psi) * n.v), 16, 1); n.age0 = 0; } }
-  else { const lip = f && n.z > f.z0 + f.Lr - 0.5 && n.z < f.z0 + f.Lr + 3, k = lip ? 1 : f ? 9 : 4.2, y = n.y + n.vy * dt - 0.5 * k * G * dt * dt; n.age0 = (n.age0 ?? 9) + dt;
+  if (n.off) { n.air += dt; n.vy -= G * dt; n.y += n.vy * dt; if (n.y <= h) { n.land = clamp((n.air - 0.2) * 0.7, 0.1, 0.8); n.y = h; n.off = 0; n.vy = 0; if (!f || kU(f, n.x, n.z) > f.Lr) n.jump = null; n.grab = null; if (n.bail) { n.bail = 0; crowdDown(n, Math.sin(n.psi) * n.v, Math.cos(n.psi) * n.v); } n.psi = wrapPi(n.psi); n.spin = 0; if (n.land > 0.3) burst(cwV.set(n.x, n.y, n.z), cwN.set(Math.sin(n.psi) * n.v, 0, Math.cos(n.psi) * n.v), 16, 1); n.age0 = 0; } }
+  else { const lu = f ? kU(f, n.x, n.z) : 0, lip = f && lu > f.Lr - 0.5 && lu < f.Lr + 3, k = lip ? 1 : f ? 9 : 4.2, y = n.y + n.vy * dt - 0.5 * k * G * dt * dt; n.age0 = (n.age0 ?? 9) + dt;
     let go = y > h + (lip ? 0 : 0.14) && n.v > 4 && n.age0 > 0.25; if (go && !lip) { if (n.hop > clock) go = false; else { let t = 0.1, Y = y, v = n.vy; for (; t < 0.65; t += 0.09) { v -= G * 0.09; Y += v * 0.09; if (Y < terrainH(n.x + Math.sin(n.psi) * n.v * t, n.z + Math.cos(n.psi) * n.v * t, true)) break; } if (t < 0.6) { go = false; n.hop = clock + 0.12; } } }
     if (go) { n.off = 1; n.air = 0; n.y = Math.max(y, h); n.T = 0.4; for (let t = 0.1, Y = n.y, v = n.vy; t < 4; t += 0.05) { v -= G * 0.05; Y += v * 0.05; if (Y < terrainH(n.x + Math.sin(n.psi) * n.v * t, n.z + Math.cos(n.psi) * n.v * t, true)) { n.T = t; break; } }
       n.grab = n.T > 1.1 && Math.random() < 0.5 ? GRABS[['safety', 'mute', 'tail'][Math.floor(Math.random() * 3)]] : null; n.turn = n.T > 1.4 && !n.grab && Math.random() < 0.3 ? Math.random() < 0.5 ? -1 : 1 : 0; q.A.vary = Math.random(); n.flip = 0; n.bail = 0; if (n.K.fly) flyTrick(n); }
@@ -9319,19 +9414,19 @@ function frame(now) {
 /* ============================================================== approach speed gauge: as you line up a kicker it shows the
    speed you'll carry to the lip against the speeds that land on that jump's landing (same flight maths that sized its gap). */
 function kickLandU(f, v, pop = true, H = null) {   // fly the real snow: leave the actual lip at v, come down on the actual landing (metres along the jump)
-  const u0 = f.Lr - 0.45, z0 = f.z0 + u0, h0 = terrainH(f.x, z0, true), slope = (terrainH(f.x, z0 + 0.15, true) - terrainH(f.x, z0 - 0.15, true)) / 0.3;
+  const u0 = f.Lr - 0.45, z0 = f.z0 + u0, h0 = kH(f, z0), slope = (kH(f, z0 + 0.15) - kH(f, z0 - 0.15)) / 0.3;
   const c = 1 / Math.hypot(1, slope);
   let z = z0, y = h0 + 0.02, vz = v * c, vy = v * slope * c;
   if (pop) { vz += -slope * c * 5.4; vy += c * 5.4 + 0.6; }   // a pop at the lip: 5.4 m/s off the snow, as stepRide does
   for (let t = 0; t < 6; t += 0.008) {
     const d = 1 - 0.0022 * Math.hypot(vz, vy) * 0.008; vz *= d; vy = vy * d - G * 0.008;
     z += vz * 0.008; y += vy * 0.008;
-    if (z > z0 + 0.5 && y <= (H ? H(z) : terrainH(f.x, z, true))) return z - f.z0;
+    if (z > z0 + 0.5 && y <= (H ? H(z) : kH(f, z))) return z - f.z0;
   }
   return z - f.z0;
 }
 function landLine(f) {   // the snow straight on down from the lip, measured once every 16 cm and remembered
-  if (f.gnd) return f.gnd; const a = f.z0 + f.Lr + 0.05, T = [], at = i => T[i] ?? (T[i] = terrainH(f.x, a + i * 0.16, true)); return f.gnd = z => { const q = (z - a) / 0.16, i = Math.floor(q); return q < 0 ? terrainH(f.x, z, true) : lerp(at(i), at(i + 1), q - i); };
+  if (f.gnd) return f.gnd; const a = f.z0 + f.Lr + 0.05, T = [], at = i => T[i] ?? (T[i] = kH(f, a + i * 0.16)); return f.gnd = z => { const q = (z - a) / 0.16, i = Math.floor(q); return q < 0 ? kH(f, z) : lerp(at(i), at(i + 1), q - i); };
 }
 function* kickReady(f) { const H = landLine(f), a = f.z0 + f.Lr + 0.05; if (f.win) return; for (let u = 0; u < Math.min(110, f.len - f.Lr); u += 0.16) { H(a + u); if (Math.round(u / 0.16) % 90 === 89) yield; } kickWindow(f); }   // ahead of time
 function kickWindow(f) {   // lip speeds that clear the knuckle and still land on the landing, plus the sweet spot
@@ -9347,13 +9442,14 @@ function kickerAhead(x, z) {
   let best = null;
   for (let k = Math.floor(z / SEG) - 1; k <= Math.floor(z / SEG) + 1; k++) for (const f of segment(k).F) {
     if (f.type !== 'kick' || (f.distance && !f.mountain) || KL && (R.state === 'rail' || R.jib || !onLine(f)) || SP && (R.state === 'rail' || R.jib || f.z0 - z > 105 || f.small && Math.abs(x - f.x) > 7)) continue;   // Big Air: no speed limit, just send it
+    if (f.yw) { const d = kZ(f, f.Lr) - z; if (f.cut === 2) continue; if (kU(f, x, z) < f.Lr + 0.5 && d > -6 && d < 190 && (!best || f.z0 < best.z0)) best = f; continue; }
     const lip = f.z0 + f.Lr;
     if (lip > z - 0.5 && lip < z + 230 && Math.abs(x - f.x) < f.hw + 9 + 0.3 * (lip - z) &&  (!best || (f.grp && f.grp === best.grp && Math.abs(f.z0 - best.z0) < 4 ? Math.abs(x - f.x) < Math.abs(x - best.x) : f.z0 < best.z0))) best = f;
   }
   return best;
 }
 function predictLipSpeed(f) {   // energy from here to the lip: the drop minus snow friction and air drag on the way
-  const lz = f.z0 + f.Lr, dz = lz - R.p.z, dx = f.x - R.p.x, lipH = terrainH(f.x, lz - 0.05, true), dh = R.p.y - lipH;
+  const dz = kZ(f, f.Lr) - R.p.z, dx = kX(f, f.Lr) - R.p.x, lipH = kH(f, f.z0 + f.Lr - 0.05), dh = R.p.y - lipH;
   const d = Math.hypot(dz, dx, dh), v2 = R.speed * R.speed;
   const k = lerp(0.003, 0.00155, R.tuck) + 0.0055 * R.powder, mu = lerp(0.035, 0.085, R.powder);
   const s2 = (v2 * (1 - k * d) + 2 * G * dh - 2 * mu * G * 0.95 * d) / (1 + k * d);
@@ -9507,7 +9603,7 @@ function drawMap(dt) {
     for (let i = pts.length - 1; i >= 0; i--) { const [c, hw, z] = pts[i]; g.lineTo(sx(c - hw, z), sy(c - hw, z)); }
     g.closePath(); g.fillStyle = fill; g.fill(); g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.55)'; g.stroke();   // a crisp edge on every trail
   };
-  const bar = (f, z, w) => { const x = f.x; g.save(); g.translate(sx(x, z), sy(x, z)); g.rotate(h); w(); g.restore(); };
+  const bar = (f, z, w) => { const x = f.x; g.save(); g.translate(sx(x, z), sy(x, z)); g.rotate(h - (f.yaw || 0)); w(); g.restore(); };
   const inked = (draw, w) => { g.lineWidth = w + 2.6; g.strokeStyle = 'rgba(12,16,22,.85)'; draw(); g.stroke(); g.lineWidth = w; g.strokeStyle = '#fff'; draw(); g.stroke(); };
   if (NET) {
     bcTo(zb); const mine = Z > 0 ? bcNear(X, Z).e : null, seen = BCL.filter(S => S.zb >= za && S.za <= zb);
@@ -9561,9 +9657,9 @@ function railInk(g, f, sx, sy) { g.beginPath(); for (let u = 0, n = Math.max(1, 
 function klMapMarks(g, seen, za, zb, sx, sy, s, bar, inked) {   // what's on each trail: rails, kickers, gates, the pipe's two walls, and a house where the lodge is
   const seg = (x0, z0, x1, z1) => { g.beginPath(); g.moveTo(sx(x0, z0), sy(x0, z0)); g.lineTo(sx(x1, z1), sy(x1, z1)); };
   for (const S of seen) {
-    for (const e of S.all) { if (e.type === 'back' || e.link && !e.weave || e.z1 < za || e.z0 > zb) continue; for (const f of e.feats) { if (f.z0 + f.len < za || f.z0 > zb) continue;
+    for (const e of S.all) { if (e.type === 'back' || e.link && !e.weave || e.z1 < za || e.z0 > zb) continue; for (const f of e.feats) { if (kB(f) < za || kA(f) > zb) continue;
       if (f.type === 'rail') inked(() => railInk(g, f, sx, sy), f.box ? 3 : 1.6);
-      else if (f.type === 'kick') bar(f, f.z0 + f.Lr, () => inked(() => { g.beginPath(); for (const o of f.mega ? [1.6, -2.6] : [0]) { const w = f.mega ? 5.6 : 4.6; g.moveTo(-w, 1.3 + o); g.lineTo(0, -3 + o); g.lineTo(w, 1.3 + o); } }, f.mega ? 2.2 : 1.9));
+      else if (f.type === 'kick') bar(f.yw ? { x: kX(f, f.Lr), yaw: Math.atan2(f.sa, f.ca) } : f, kZ(f, f.Lr), () => inked(() => { g.beginPath(); for (const o of f.mega ? [1.6, -2.6] : [0]) { const w = f.mega ? 5.6 : 4.6; g.moveTo(-w, 1.3 + o); g.lineTo(0, -3 + o); g.lineTo(w, 1.3 + o); } }, f.mega ? 2.2 : 1.9));
       else if (f.type === 'donut') inked(() => { g.beginPath(); g.arc(sx(f.x, f.z0 + f.r), sy(f.x, f.z0 + f.r), 4, 0, TAU); }, 1.8);
       else if (f.type === 'pipe') for (const q of [-1, 1]) inked(() => seg(f.x + q * f.edge, f.z0 + 15, f.x + q * f.edge, f.z0 + f.len - 15), 1.6);
       else if (f.type === 'slalom') {
