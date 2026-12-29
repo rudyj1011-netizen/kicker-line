@@ -4,3 +4,4 @@ backup/
 
 tools/astra_runs/
 __pycache__/
+mp/saves/

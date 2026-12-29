@@ -8,9 +8,43 @@ import crypto from 'node:crypto';
 const PORT = +process.argv[2] || 8777, ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const MAX_PLAYERS = 4;
 
+// Riders' stats, one small file per save code in mp/saves (never handed out by name, not in git). A code is what a rider needs to get them back on another link.
+const SAVES = path.join(path.dirname(new URL(import.meta.url).pathname), 'saves'), MAX_SAVES = 1000, MAX_BODY = 60000;
+const W1 = 'frosty,sunny,windy,snowy,steep,quick,happy,lucky,brave,silent,golden,silver,wild,cosy,mighty,sleepy,icy,early,smooth,bold,crispy,misty,rapid,sharp,clever,gentle,giant,tiny,fancy,rusty,noble,jolly'.split(',');
+const W2 = 'moose,wolf,bear,eagle,otter,lynx,raven,badger,marmot,falcon,hare,fox,yeti,goat,owl,elk,pine,cedar,glacier,summit,ridge,canyon,cabin,lantern,compass,avalanche,boulder,creek,meadow,comet,mitten,sled'.split(',');
+const CODE = /^[a-z]{2,12}-[a-z]{2,12}-\d{4}$/, fileOf = code => path.join(SAVES, code + '.json');
+const newCode = () => { for (;;) { const c = `${W1[crypto.randomInt(W1.length)]}-${W2[crypto.randomInt(W2.length)]}-${1000 + crypto.randomInt(9000)}`; if (!fs.existsSync(fileOf(c))) return c; } };
+const readSave = code => { for (const f of [fileOf(code), fileOf(code) + '.old']) try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { /* the older copy, then nothing */ } return null; };
+function writeSave(o) {   // whole or not at all, and yesterday's copy is kept beside it
+  fs.mkdirSync(SAVES, { recursive: true }); const f = fileOf(o.code), old = f + '.old';
+  if (fs.existsSync(f) && (!fs.existsSync(old) || Date.now() - fs.statSync(old).mtimeMs > 864e5)) { fs.copyFileSync(f, old); fs.utimesSync(old, new Date(), new Date()); }
+  fs.writeFileSync(f + '.tmp', JSON.stringify(o)); fs.renameSync(f + '.tmp', f);
+}
+const tries = new Map(); setInterval(() => tries.clear(), 600000).unref();   // wrong codes and new saves, per visitor per ten minutes: nobody gets to guess their way in
+const tired = (req, kind, max) => { const k = kind + (req.headers['cf-connecting-ip'] || req.socket.remoteAddress), n = tries.get(k) || 0; return { full: n >= max, hit: () => tries.set(k, n + 1) }; };
+function saves(url, req, res) {
+  const out = (code, o) => { if (res.headersSent) return; res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+  if (req.method !== 'POST' || !/^application\/json/.test(req.headers['content-type'] || '')) return out(405, {});
+  const parts = []; let n = 0; req.on('error', () => {});
+  req.on('data', c => { n += c.length; if (n > MAX_BODY) { parts.length = 0; out(413, {}); req.destroy(); } else parts.push(c); });
+  req.on('end', () => { try {
+    let m; try { m = JSON.parse(Buffer.concat(parts).toString()); } catch { return out(400, {}); }
+    if (!m || typeof m !== 'object' || m.code !== undefined && !(typeof m.code === 'string' && CODE.test(m.code))) return out(url === '/load' ? 404 : 400, {});
+    const old = m.code ? readSave(m.code) : null;
+    if (url === '/load') { const t = tired(req, 'l', 20); if (t.full) return out(429, {}); if (!old) { t.hit(); return out(404, {}); } return out(200, old); }
+    if (!m.data || typeof m.data !== 'object' || Array.isArray(m.data)) return out(400, {});
+    const data = {}; for (const k of Object.keys(m.data).slice(0, 60)) if (/^kickerline3d_\w{1,40}$/.test(k) && typeof m.data[k] === 'string' && m.data[k].length < 20000) data[k] = m.data[k];
+    const dev = String(m.dev || '').slice(0, 20);
+    if (old && +m.rev !== old.rev && dev !== old.dev) return out(409, {});   // played on since, somewhere else: never overwrite the newer one
+    if (!old) { const t = tired(req, 's', 20); if (t.full) return out(429, {}); t.hit(); let c = 0; try { c = fs.readdirSync(SAVES).filter(f => f.endsWith('.json')).length; } catch { /* none yet */ } if (c >= MAX_SAVES) return out(507, {}); }
+    const o = { code: m.code || newCode(), rev: Math.max(old?.rev || 0, Math.floor(+m.rev) || 0) + 1, dev, at: new Date().toISOString(), data }; writeSave(o); out(200, { code: o.code, rev: o.rev });
+  } catch (e) { console.log('save failed:', e.code || e.message); out(500, {}); } });
+}
+
 const server = http.createServer((req, res) => {
   const url = req.url.split('?')[0];
-  if (url === '/mp.json') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify({ ws: '/ws', players: clients.size })); }
+  if (url === '/mp.json') { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); return res.end(JSON.stringify({ ws: '/ws', players: clients.size, save: 1 })); }
+  if (url === '/save' || url === '/load') return saves(url, req, res);
   if (url !== '/' && url !== '/index.html') { res.writeHead(404); return res.end('not found'); }   // the link is public: the game is one page, and nothing else in this folder is handed out
   const file = path.join(ROOT, 'index.html');
   fs.readFile(file, (err, buf) => {
@@ -52,7 +86,7 @@ server.on('upgrade', (req, socket) => {
       buf = buf.subarray(off + 4 + len);
       if (op === 8) { bye(); return socket.destroy(); }
       if (op === 9) { socket.write(Buffer.from([0x8a, 0])); continue; }   // ping -> pong
-      if (op !== 1 || len > 2000) continue;
+      if (op !== 1 || len > 8000) continue;
       try { const m = JSON.parse(data.toString()); m.id = me.id; broadcast(socket, JSON.stringify(m)); } catch { /* ignore junk */ }
     }
   });

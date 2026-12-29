@@ -96,7 +96,7 @@ Controls are listed in-game: Esc, then Controls.
 
 ## Multiplayer (test server)
 
-Ride the same mountain with up to 3 friends (you see each other as ghost riders, no collisions):
+Ride the same mountain with up to 3 friends. Everyone sees the same skiers, ski patrol and lodge guests, so you can ride, shoot and run from patrol together (riders don't collide):
 
 ```bash
 node mp/server.mjs 8777
@@ -104,6 +104,8 @@ cloudflared tunnel --url http://localhost:8777
 ```
 
 Send friends the `https://….trycloudflare.com` link it prints (people on your Wi-Fi can use `http://<your-ip>:8777`). The GitHub Pages version stays single player.
+
+The server keeps each rider's stats in `mp/saves/` under a private code, shown at the top right of the main menu. On a new link or another device, click it and type the code to get everything back.
 
 ## Roadmap
 
