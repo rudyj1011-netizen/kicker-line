@@ -42,7 +42,7 @@ A tap on A or D leans halfway and a hold goes all the way over. The mouse looks 
 | --- | --- | --- | --- | --- | --- | --- |
 | Keyboard and mouse | G | mouse | click | right click | R | 1-9 or wheel |
 | Controller | D-pad down | right stick | RT | LT, on foot only | X | D-pad left / right |
-| Phone | GUN | drag | SHOOT | AIM | | |
+| Phone | GUN | drag, or slide on SHOOT | SHOOT | AIM | RELOAD | NEXT |
 
 On skis with a controller, LT always brakes, gun or no gun, and shots go close to the crosshair without zooming in.
 
@@ -51,6 +51,8 @@ On skis with a controller, LT always brakes, gun or no gun, and shots go close t
 **Lodge people.** They eat, chat, wander to the counter, the fire and each other's tables, and you can talk to any of them with **E** (**X** on a controller) and pick your answers: snow reports, which trail to take, stories, or a dare for a few dollars. Take a gun out and they put their hands up, duck, hide or run. **E** next to somebody robs them (the till pays most), which brings patrol in through the front door on foot.
 
 **Ski patrol.** Shooting or robbing people brings one to five stars and ski patrol after you. Get well clear of them and stay clear to lose the stars, which pays 2,500, 7,500, 15,000, 30,000 or 60,000 points for one to five. If they catch you, you lose all your points and dollars, and keep your clothes, upgrades and guns. In multiplayer each player has their own patrol.
+
+**Phones.** Laid out like a controller. Your left thumb is the stick: put it down anywhere on the left and steer from there, up and down flips in the air. Under your right thumb are POP, CROUCH, BRAKE and the four grabs; slide from CROUCH up to POP without letting go. Full screen is on the title and pause menus. On Android it hides the address bar right away. An iPhone only allows that from the Home Screen: tap Share, then Add to Home Screen, and open the game from its icon.
 
 **Pause menu.** Once you own spin or flip levels, sliders in the pause menu turn them down (and back up) whenever you like. Controls has its own page there, for keyboard, controller or phone, whichever you're using.
 
@@ -76,7 +78,7 @@ On skis with a controller, LT always brakes, gun or no gun, and shots go close t
 | --- | --- | --- | --- | --- | --- |
 | Keyboard and mouse | hold S | E | mouse, trackpad or arrow keys | Shift or right mouse button | click or Space |
 | Controller | hold LT | X | left or right stick | LT | RT or A |
-| Phone | hold STOP | RIFLE | drag | hold FIRE | let go of FIRE |
+| Phone | hold BRAKE | RIFLE | drag | hold FIRE | let go of FIRE |
 
 **Materials.** Lodges, cabins, signs, banners, lifts and rails are built from wood, stone, metal, cloth and glass textures that are generated on your graphics card when the game starts; nothing is downloaded. Snow settles on signs, decks and roofs.
 

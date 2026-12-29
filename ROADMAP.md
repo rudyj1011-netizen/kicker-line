@@ -162,7 +162,7 @@ Modes 1–3 need rooms or matches; modes 1 and 2 also need a 1v1 lobby. Mode 4 n
 - **Minigames:** a `MG` system with slalom gates, halfpipe and Big Air distance scoring; bests are saved in `localStorage`.
 - **Map:** generated from `(x, z)` and `SEED`, built in sections; `courseOf` places the minigame courses.
 - **Skier:** `makeSkier()`, `makePose()` and `poseSkier()` render and pose any number of skiers.
-- **Controls:** keyboard, plus touch controls on phones.
+- **Controls:** keyboard, plus touch controls on phones. Touch goes in through `PAD` (`touchPad`, `THB`), so a phone rides like a controller.
 - **Test hook:** `window.__ks` gives tests access to the game's internals.
 
 ## Jump physics, grabs and dials (Dec 23, 2026)

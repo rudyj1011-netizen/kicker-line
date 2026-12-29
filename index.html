@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kicker Line"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
 <title>Kicker Line</title>
 <style>
   :root{--accent:#ffd23f;--ice:#9fd3ff;--ink:#0b1b30;}
   html,body{margin:0;height:100%;overflow:hidden;background:#cfe3f4;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;}
-  canvas{display:block;width:100vw;height:100vh;outline:none;}
+  html,body{touch-action:pan-x pan-y;overscroll-behavior:none;-webkit-text-size-adjust:100%;}   /* scrolling a menu is fine, zooming in by tapping twice isn't */
+  canvas{display:block;width:100vw;height:100vh;outline:none;touch-action:none;}
   .hidden{display:none !important;}
   body.riding > canvas:not([id]){cursor:grab;touch-action:none;} body.looking > canvas:not([id]){cursor:grabbing;}
   kbd{display:inline-block;min-width:16px;padding:1px 6px;border-radius:5px;background:rgba(36,64,95,.85);border-bottom:2px solid #13263c;font:700 11px system-ui;color:#fff;text-align:center;}
@@ -110,7 +112,10 @@
   #map{position:fixed;right:calc(16px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:clamp(118px,14.5vw,180px);height:auto;aspect-ratio:1;pointer-events:none;}
   body.touch #map{right:calc(12px + env(safe-area-inset-right));bottom:calc(204px + env(safe-area-inset-bottom));width:clamp(76px,calc(100vh - 282px),124px);}
   @media (orientation:landscape){body.touch #map{right:calc(166px + env(safe-area-inset-right));bottom:auto;top:calc(12px + env(safe-area-inset-top));width:84px;}}
-  body.touch #speedo{left:calc(20px + env(safe-area-inset-left));bottom:calc(118px + env(safe-area-inset-bottom));width:clamp(104px,30vh,132px);}
+  body.touch #speedo{left:calc(20px + env(safe-area-inset-left));bottom:calc(160px + env(safe-area-inset-bottom));width:96px;}
+  @media (orientation:landscape){body.touch #speedo{left:calc(156px + env(safe-area-inset-left));bottom:calc(12px + env(safe-area-inset-bottom));width:clamp(80px,25vh,98px);} body.touch #spd{left:calc(50% + 6px);bottom:14px;width:min(320px,calc(100vw - 526px));box-sizing:border-box;padding:7px 12px 8px;}}
+  @media (orientation:landscape) and (max-width:830px){body.touch #speedo{left:calc(66px + env(safe-area-inset-left));bottom:calc(152px + env(safe-area-inset-bottom));width:78px;} body.touch #spd{left:calc(50% - 50px);width:calc(100vw - 416px);max-width:300px;} body.touch #spd .s1{justify-content:center;} body.touch #spd .s1 span:first-child:not(.v){display:none;} body.touch #spd .s1 .v{font-size:13px;} body.touch #spd .s3{font-size:9px !important;letter-spacing:0 !important;}}
+  @media (orientation:landscape){body.touch #spd .s3{letter-spacing:1px;font-size:10px;white-space:nowrap;} body.touch #toast{top:102px;} body.touch #toast .t2{padding:0 60px;}} body:has(#pause:not(.hidden)) #spd{visibility:hidden;} @media (orientation:portrait){body.touch #ammo{top:calc(112px + env(safe-area-inset-top));}}
   @media (max-width:700px){ body:not(.touch) #spd{bottom:180px;} }
   #send{position:fixed;left:calc(16px + env(safe-area-inset-left));top:calc(62px + env(safe-area-inset-top));display:flex;align-items:center;gap:9px;padding:7px 13px 8px 10px;border-radius:15px;color:#fff;background:rgba(12,18,26,.42);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.13);pointer-events:none;z-index:7;} #send.hidden,#aim.hidden,#say.hidden{display:none;} #sendI{font:22px/1 system-ui;} #send p{margin:0 0 6px;display:flex;gap:16px;justify-content:space-between;font:800 13.5px/1 system-ui;font-variant-numeric:tabular-nums;} #sendT{opacity:.75;} #send i{display:block;width:138px;height:4px;border-radius:2px;background:rgba(255,255,255,.2);overflow:hidden;} #send u{display:block;height:100%;border-radius:2px;background:#ffcf6b;} #send.low u{background:#ff8f6b;} body.buzzed #hint{display:none;} body.touch #send{left:calc(122px + env(safe-area-inset-left));top:calc(58px + env(safe-area-inset-top));padding:5px 11px 7px 8px;} body.gear #send{display:none;}
   #aim{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translateX(-50%);max-width:min(560px,calc(100vw - 460px));padding:12px 20px 13px;border-radius:16px;text-align:center;color:#fff;background:rgba(12,18,26,.55);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);pointer-events:none;z-index:5;} #aim b{display:block;font:800 18px/1.25 system-ui;text-wrap:balance;} #aim span{display:block;margin-top:5px;font:600 13px/1.3 system-ui;opacity:.72;} #aim span:empty{display:none;} body.gear #aim{display:none;} body.touch #aim{top:auto;bottom:calc(18px + env(safe-area-inset-bottom));max-width:44vw;padding:9px 14px;} body.touch #aim b{font-size:15px;} body.touch #aim span{font-size:12px;} @media (max-width:760px){ body:not(.touch) #aim{top:96px;max-width:calc(100vw - 40px);} }
@@ -150,14 +155,22 @@
   #gsStat{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;align-items:center;margin:10px 12px 0;padding-top:11px;border-top:1px solid rgba(255,255,255,.14);font:700 12.5px system-ui;} #gsStat i{height:5px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden;} #gsStat u{display:block;height:100%;border-radius:3px;background:#fff;transition:width .18s;} #gsHint{padding:11px 8px 2px;text-align:center;font:600 12.5px system-ui;opacity:.75;}
   body.gshop #dist,body.gshop #map,body.gshop #speedo,body.gshop #use,body.gshop #hint,body.gshop #touch,body.gshop #ammo,body.gshop #xh{display:none !important;} @media (max-height:820px){ #gunshop{padding:13px 12px 9px;} #gsRows button{padding:5px 12px;} #gsRows b{font-size:15px;} #gsStat{margin-top:7px;padding-top:8px;gap:4px 12px;} } body.scoped #spd,body.scoped #aim,body.scoped #toast,body.scoped #cash,body.scoped #hint{opacity:0 !important;} @media (max-height:640px){ #gunshop{padding:10px;} #gsRows button{padding:5px 10px;} #gsStat{display:none;} } @media (max-width:720px){ #gunshop{top:auto;bottom:10px;transform:none;right:14px;left:14px;width:auto;max-height:56vh;} }
   /* touch controls (phones / tablets only) */
-  body:not(.owngun) #tGun,body:not(.gun) #tShoot,body:not(.gun) #tAds,body.foot:not(.gun) #tShoot{display:none !important;} body.owngun #tGun{display:flex;left:calc(12px + env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top));width:44px;height:44px;font-size:11px;} body.gun #tShoot{display:flex;right:calc(34px + env(safe-area-inset-right));bottom:calc(136px + env(safe-area-inset-bottom));width:88px;height:88px;font-size:15px;} body.gun #tAds{display:flex;right:calc(134px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom));width:62px;height:62px;font-size:13px;} #tAds.lit{background:rgba(255,255,255,.4);} body.gun #tGrab,body.gun #tFF,body.gun #tFB{display:none;} body.touch #ammo{bottom:auto;right:auto;left:50%;transform:translateX(-50%);top:14px;text-align:center;}
-  #tSkis{left:calc(66px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:44px;height:44px;font-size:11px !important;} body.park #tSkis{display:none;} #tUse,#tJump,#tStick{display:none;}
-  body:not(.foot) #tJump{display:none;}
-  body.foot #touch .lr,body.foot #tPop,body.foot #tDn,body.foot #tGrab,body.foot #tFF,body.foot #tFB{display:none;} body.foot #tJump{display:flex;right:calc(24px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:70px;height:70px;font-size:13px;}
-  #tUse{right:calc(108px + env(safe-area-inset-right));bottom:calc(34px + env(safe-area-inset-bottom));width:88px;height:88px;font-size:17px;} body:not(.foot):not(.atrange):not(.atshop) #tUse{display:none !important;} body.atrange #tUse{right:calc(112px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom));width:88px;height:88px;background:rgba(255,200,60,.5);border-color:#ffd54a;} body.touch.atrange #use{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top:calc(3vh + 100px);} body.bia:not(.foot) #tGrab,body.bia:not(.foot) #tFF{display:none;} body.bia #tFB{right:calc(18px + env(safe-area-inset-right));bottom:calc(134px + env(safe-area-inset-bottom));width:80px;height:80px;font-size:15px;}
-  #tFire,#tAway{display:none !important;} body.aiming #tFire,body.aiming #tAway{display:flex !important;} #tFire{right:calc(26px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));width:112px;height:112px;font-size:20px;} #tAway{left:calc(66px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:56px;height:56px;font-size:12px;flex-direction:column;line-height:1;}
-  body.aiming #touch .lr,body.aiming #tPop,body.aiming #tDn,body.aiming #tGrab,body.aiming #tFF,body.aiming #tFB,body.aiming #tUse,body.aiming #map,body.aiming #speedo,body.aiming #use{display:none !important;}
-  body.foot #tStick{display:block;position:absolute;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(10,22,40,.2);opacity:0;transition:opacity .15s;} #tStick i{position:absolute;left:32px;top:32px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.75);} body.touch #use{bottom:calc(136px + env(safe-area-inset-bottom));left:auto;right:calc(60px + env(safe-area-inset-right));transform:none;}
+  /* the right thumb: every button is placed by its middle, --x and --y in from the bottom right corner, --s across */
+  #touch .tb.rc{right:calc((var(--x) - var(--s) / 2) * 1px + env(safe-area-inset-right));bottom:calc((var(--y) - var(--s) / 2) * 1px + env(safe-area-inset-bottom));width:calc(var(--s) * 1px);height:calc(var(--s) * 1px);font-size:10.5px;letter-spacing:0;} #touch .tb.gr{font-size:9.5px;}
+  #tPop,#tJump{--x:100;--y:56;--s:78;font-size:17px !important;} #tMute{--x:156;--y:114;--s:56;} #tJapan{--x:100;--y:166;--s:56;} #tSafe{--x:44;--y:114;--s:56;} #tTail{--x:42;--y:180;--s:50;} #tDn{--x:187;--y:45;--s:68;} #tBrk{--x:218;--y:113;--s:62;} #tPush{--x:210;--y:176;--s:54;}
+  #tShoot{--x:56;--y:150;--s:88;font-size:15px !important;} #tRel{--x:152;--y:120;--s:54;font-size:10px !important;} #tNext{--x:130;--y:182;--s:50;} #tAds{--x:184;--y:45;--s:56;} #tUse{--x:224;--y:104;--s:72;font-size:15px !important;} #tFire{--x:84;--y:88;--s:112;font-size:20px !important;}
+  body:not(.gun) .gb1,body.gun .gr,body.gun #tDn,body.foot .sn,body.foot .gr,body.aiming .sn,body.aiming .gr,body.aiming .gb1,body.bia .gr,body:not(.owngun) #tGun,body:not(.foot) #tJump,body:not(.slow) #tPush,body.bia #tPush{display:none !important;}
+  #touch .gr{opacity:.5;transition:opacity .2s;} body.up #touch .gr{opacity:1;} #touch .gr.lk{opacity:.22 !important;} #tAds.lit{background:rgba(255,255,255,.4);}
+  #tGun{left:calc(12px + env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top));width:44px;height:44px;font-size:11px !important;} body.touch #ammo{bottom:auto;right:auto;left:50%;transform:translateX(-50%);top:14px;text-align:center;}
+  #tSkis{left:calc(66px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:44px;height:44px;font-size:11px !important;} body.park #tSkis{display:none;} #tUse{display:none;}
+  body:not(.foot):not(.atrange):not(.atshop) #tUse{display:none !important;} body.atrange:not(.foot) #tUse,body.atshop:not(.foot) #tUse{--x:128;--y:142;--s:84;background:rgba(255,200,60,.5);border-color:#ffd54a;} body.atshop:not(.foot) .gr{display:none !important;}
+  body.touch.atrange #use{right:auto;left:50%;transform:translateX(-50%);bottom:auto;top:calc(3vh + 100px);}
+  #tFire,#tAway{display:none !important;} body.aiming #tFire,body.aiming #tAway{display:flex !important;} #tAway{left:calc(66px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:56px;height:56px;font-size:12px;flex-direction:column;line-height:1;}
+  body.aiming #tUse,body.aiming #tZone,body.aiming #tStick,body.aiming #map,body.aiming #speedo,body.aiming #use{display:none !important;}
+  /* the left thumb: put it down anywhere on this side and that spot is the middle of the stick */
+  #tZone{position:absolute;left:0;bottom:0;width:44%;top:112px;pointer-events:auto;touch-action:none;}
+  #tStick{position:absolute;left:calc(84px + env(safe-area-inset-left));top:calc(100% - 84px - env(safe-area-inset-bottom));width:116px;height:116px;margin:-58px 0 0 -58px;box-sizing:border-box;border-radius:50%;border:2px solid rgba(255,255,255,.45);background:rgba(10,22,40,.2);opacity:.6;} #tStick.on{opacity:1;} #tStick i{position:absolute;left:32px;top:32px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.8);box-shadow:0 2px 8px rgba(6,14,26,.35);will-change:transform;}
+  body.touch #use{left:50%;right:auto;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom));}
   #touch{position:fixed;inset:0;pointer-events:none;display:none;z-index:5;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
   body.touch #touch.on{display:block;}
   body.touch .go small{display:none;}
@@ -166,30 +179,22 @@
     background:rgba(10,22,40,.28);border:2px solid rgba(255,255,255,.55);color:#fff;font:900 15px system-ui;letter-spacing:.5px;box-sizing:border-box;
     backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);text-shadow:0 1px 3px rgba(0,0,0,.5);}
   #touch .tb.dn{background:rgba(255,200,60,.55);border-color:#ffd54a;transform:scale(.94);}
-  #touch .lr{bottom:calc(22px + env(safe-area-inset-bottom));width:84px;height:84px;font-size:30px;}
-  #tL{left:calc(18px + env(safe-area-inset-left));} #tR{left:calc(116px + env(safe-area-inset-left));}
-  #tPop{right:calc(22px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:96px;height:96px;font-size:18px;}
-  #tDn{right:calc(130px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));width:66px;height:66px;font-size:22px;}
-  #tGrab{right:calc(124px + env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom));width:62px;height:62px;font-size:12px;}
-  #tFF{right:calc(70px + env(safe-area-inset-right));bottom:calc(136px + env(safe-area-inset-bottom));width:58px;height:58px;font-size:22px;}
-  #tFB{right:calc(8px + env(safe-area-inset-right));bottom:calc(136px + env(safe-area-inset-bottom));width:58px;height:58px;font-size:22px;}
-  #tFF,#tFB{flex-direction:column;line-height:1;} #touch small{font:800 9px system-ui;letter-spacing:.5px;margin-top:2px;}
-  #tPush{display:none !important;right:calc(206px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));width:64px;height:64px;font-size:12px !important;} body.slow:not(.foot):not(.aiming):not(.bia) #tPush{display:flex !important;}
+  #touch small{font:800 9px system-ui;letter-spacing:.5px;margin-top:2px;}
   #tPause{left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));width:44px;height:44px;font-size:16px;}
+  #fullB,#pMain [data-act=full]{display:none;} body.touch:not(.full) .wrow{display:flex;gap:8px;width:min(680px,86vw);} body.touch:not(.full) #wardB{flex:1;width:auto;} body.touch:not(.full) #fullB{display:flex;width:auto;white-space:nowrap;} @media (orientation:portrait){body.touch:not(.full) .wrow{width:min(430px,100%);} body.touch:not(.full) #wardB span{display:none;}} body.touch:not(.full) #pMain [data-act=full]{display:block;}
+  #fullC{position:fixed;inset:0;z-index:40;display:flex;box-sizing:border-box;padding:12px;overflow:auto;background:rgba(6,14,26,.55);} #fullC .card{max-width:460px;padding:18px 22px;} #fullC h2{margin:0 0 4px;font:850 21px system-ui;} #fullC p{margin:0 0 10px;font:500 14px/1.4 system-ui;opacity:.85;} #fullC ol{margin:0 0 12px;padding:0;list-style:none;counter-reset:n;} #fullC li{counter-increment:n;display:flex;align-items:center;gap:11px;padding:7px 0;font:600 15px/1.3 system-ui;} #fullC li:before{content:counter(n);flex:none;width:24px;height:24px;border-radius:50%;background:rgba(255,255,255,.16);font:800 13px/24px system-ui;text-align:center;} #fullC svg{width:17px;height:20px;vertical-align:-4px;margin:0 2px;} #fullC .mi{text-align:center;justify-content:center;} @media (max-height:360px){.kick,.sub{display:none;}}
   #rot{display:none;}
   @media (orientation:portrait){ body.touch #spd{bottom:auto;top:23vh;} body.touch #rot{display:block;margin-top:14px;font:700 13px system-ui;color:rgba(255,255,255,.8);} }
 </style>
 </head>
 <body>
 <div id="touch">
-  <div class="tb lr" id="tL" data-k="left">◀</div><div class="tb lr" id="tR" data-k="right">▶</div>
-  <div class="tb" id="tPop" data-k="pop">POP</div><div class="tb" id="tDn" data-k="down">▼</div>
-  <div class="tb" id="tGrab" data-k="gMute">GRAB</div>
-  <div class="tb" id="tFF" data-k="flipF">↻<small>FRONT</small></div><div class="tb" id="tFB" data-k="flipB">↺<small>BACK</small></div>
-  <div class="tb" id="tGun" data-k="gun">GUN</div><div class="tb" id="tShoot" data-k="shoot">SHOOT</div><div class="tb" id="tAds" data-k="ads">AIM</div>
-  <div class="tb" id="tPush" data-k="push">PUSH</div>
-  <div class="tb" id="tPause" data-k="pause">❚❚</div>
-  <div class="tb" id="tSkis" data-k="skis">SKIS</div><div class="tb" id="tUse" data-k="use">USE</div><div class="tb" id="tJump" data-k="jump">JUMP</div><div class="tb" id="tFire" data-k="fire">FIRE</div><div class="tb" id="tAway" data-k="away">RIFLE<small>AWAY</small></div><div id="tStick"><i></i></div>
+  <div id="tZone"></div><div id="tStick"><i></i></div>
+  <div class="tb rc sn" id="tPop" data-k="pop" data-r>POP</div><div class="tb rc sn" id="tDn" data-k="down" data-r>CROUCH</div><div class="tb rc sn" id="tBrk" data-k="brake" data-r>BRAKE</div><div class="tb rc sn" id="tPush" data-k="push">PUSH</div>
+  <div class="tb rc gr" id="tMute" data-k="mute" data-r>MUTE</div><div class="tb rc gr" id="tJapan" data-k="japan" data-r>JAPAN</div><div class="tb rc gr" id="tSafe" data-k="safety" data-r>SAFETY</div><div class="tb rc gr" id="tTail" data-k="tail" data-r>TAIL</div>
+  <div class="tb rc gb1" id="tShoot" data-k="shoot">SHOOT</div><div class="tb rc gb1" id="tAds" data-k="ads">AIM</div><div class="tb rc gb1" id="tRel" data-k="reload">RELOAD</div><div class="tb rc gb1" id="tNext" data-k="next">NEXT</div>
+  <div class="tb rc" id="tUse" data-k="use">USE</div><div class="tb rc" id="tJump" data-k="jump">JUMP</div><div class="tb rc" id="tFire" data-k="fire">FIRE</div>
+  <div class="tb" id="tPause" data-k="pause">❚❚</div><div class="tb" id="tSkis" data-k="skis">SKIS</div><div class="tb" id="tGun" data-k="gun">GUN</div><div class="tb" id="tAway" data-k="away">RIFLE<small>AWAY</small></div>
 </div>
 <canvas id="speedo" class="hidden" aria-label="Speed"></canvas>
 <canvas id="map" class="hidden" aria-label="Mini map"></canvas>
@@ -210,11 +215,13 @@
       <button class="go" data-map="back"><b>Backcountry</b><span>Get as far as you can. One crash and it's back to the top<i id="backBest"></i></span><small>Enter</small></button>
       <button class="go wide" data-map="biath"><b>Biathlon <em>experimental</em></b><span>Ski, stop, shoot. Two ranges, five targets each, ten seconds for every miss<i id="biathBest"></i></span><small>Enter</small></button>
     </div>
-    <button class="wardB" id="wardB"><b>Wardrobe</b><span>Change your outfit, colours and fit</span><small>C</small></button>
+    <div class="wrow"><button class="wardB" id="wardB"><b>Wardrobe</b><span>Change your outfit, colours and fit</span><small>C</small></button><button class="wardB" id="fullB"><b>Full screen</b></button></div>
     <div class="ctl" id="ctlTitle"></div>
     <div id="rot">↻ Turn your phone sideways for the best view</div>
   </div>
 </div>
+<div id="fullC" class="hidden"><div class="card"><h2>Play full screen</h2><p>An iPhone keeps the address bar on every web page. Opened from your Home Screen, Kicker Line gets the whole screen.</p>
+  <ol><li><span>Tap Share <svg viewBox="0 0 17 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.500 12.500V1.500M5 4.800l3.500-3.500L12 4.800M5.500 8H2v11h13V8h-3.500"/></svg> in the browser (it may be under •••)</span></li><li><span>Pick Add to Home Screen</span></li><li><span>Open Kicker Line from its new icon</span></li></ol><button class="mi on" id="fullX">Got it</button></div></div>
 <div id="ward" class="hidden">
   <div class="wp" id="wPanel">
     <div class="wh"><h2 id="wTitle">Wardrobe</h2><b id="wCash">$0</b><button id="wDone">Done</button></div>
@@ -229,6 +236,7 @@
     <div id="goal"></div>
     <button class="mi on" data-act="resume">Resume</button>
     <button class="mi" data-act="view">View <span class="pill"><span data-d="-1">1st person</span><span data-d="1">3rd person</span></span></button>
+    <button class="mi" data-act="full">Full screen</button>
     <button class="mi" data-act="how">Controls</button>
     <div class="tune"><label class="mi sl" data-sl="spin"><span>Spin level <small></small></span><input type="range" min="0" max="5" step="1" aria-label="Spin level"></label><label class="mi sl" data-sl="flip"><span>Flip level <small></small></span><input type="range" min="1" max="5" step="1" aria-label="Flip level"></label></div>
     <label class="mi sl" data-sl="fov"><span>Field of view <small></small></span><input type="range" min="30" max="110" step="1" aria-label="Field of view"></label>
@@ -272,6 +280,9 @@
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
 /* ---- a fresh start: money, prices and what the shops sell all changed, so an older save is cleared once */
+const HOMEAPP = !!navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;   // opened from its own icon
+/* an iPhone gives the icon its own empty storage, so what you've earned rides along in the address it was made from and is taken over once */
+if (HOMEAPP && location.hash.startsWith('#kl=')) { try { if (!localStorage.getItem('kickerline3d_save')) { const o = JSON.parse(decodeURIComponent(atob(location.hash.slice(4)))); for (const k in o) if (/^kickerline3d_\w+$/.test(k) && typeof o[k] === 'string' && o[k].length < 20000) localStorage.setItem(k, o[k]); } } catch (e) {} try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
 const SAVEKEY = 'kickerline3d_save', SAVEV = '2'; try { if (localStorage.getItem(SAVEKEY) !== SAVEV) { for (const k of Object.keys(localStorage)) if (k.startsWith('kickerline3d_')) localStorage.removeItem(k); localStorage.setItem(SAVEKEY, SAVEV); } } catch (e) {}
 const FRESH = new URLSearchParams(location.search).has('new');   // ?new=1: the very first run again, just to see it. Nothing is loaded and nothing is saved
 /* ============================================================== basics */
@@ -4830,7 +4841,7 @@ const trayCode = () => TOK.tray.reduce((c, k) => c * 16 + k, 0), nextBite = () =
 function needFood(what, k) { if (ui !== 'play' || AUTO.on || R.needT === R.airN) return; R.needT = R.airN; toast('', `${what} · order ${k === 'flip' ? 'the fondue or the lobster' : 'off the grabs board'} at a lodge`); }
 function eatUp() {   // it's gone down: here's what it did
   if (!TOK.tray.length) return; const f = foodAt(TOK.tray.pop()); if (f.grab) UP.grab[f.k] = 1; else { UP[f.k] = Math.min(5, UP[f.k] + 1); if (f.k in USE) USE[f.k] = 9; } tokSave();   // (a new level is always switched on) sfx.play('yes', 0.7);
-  const lv = foodLv(f), key = { safety: ['left click', 'B'], mute: ['E', 'X'], tail: ['right click', 'RB'], japan: ['Q', 'Y'] }[f.k]; if (f.grab) toast(`${f.what} unlocked`, TOUCH ? 'hold GRAB in the air' : `hold ${key[PAD.on ? 1 : 0]} in the air`); else if (f.k === 'flip' && lv === 1) toast('Flips unlocked', TOUCH ? 'FRONT and BACK in the air' : PAD.on ? 'left stick up or down in the air' : 'W front · S back, in the air'); else toast(lv === 5 ? `${f.what} maxed out` : `${f.what} · level ${lv}`, f.say[1]); toastT = 4;
+  const lv = foodLv(f), key = { safety: ['left click', 'B'], mute: ['E', 'X'], tail: ['right click', 'RB'], japan: ['Q', 'Y'] }[f.k]; if (f.grab) toast(`${f.what} unlocked`, TOUCH ? `hold ${f.k.toUpperCase()} in the air` : `hold ${key[PAD.on ? 1 : 0]} in the air`); else if (f.k === 'flip' && lv === 1) toast('Flips unlocked', TOUCH ? 'stick up or down in the air' : PAD.on ? 'left stick up or down in the air' : 'W front · S back, in the air'); else toast(lv === 5 ? `${f.what} maxed out` : `${f.what} · level ${lv}`, f.say[1]); toastT = 4;
 }
 /* ---- clothes and skis. Each lodge down the mountain sells everything the ones above it do, and something better.
    at: the first lodge that has it · k, v: which choices in the wardrobe it opens up (dye: colours, for any garment) */
@@ -7136,7 +7147,7 @@ const biaStay = () => ui === 'play' && !AUTO.on && R.speed < 2.4 && !IN.down && 
 function biaUse() {   // the one button: rifle out, rifle away
   if (ui !== 'play' || !BI) return false;
   if (BIA.on) { if (BIA.st === 'aim' && BIA.t > 0.25) biaAway(); return true; }
-  const q = biaHere(); if (!q) return false; if (R.speed > 3.2) { toast('Stop first', TOUCH ? 'hold STOP' : PAD.on ? 'hold LT to brake' : 'hold S to brake'); toastT = 1.2; return true; }
+  const q = biaHere(); if (!q) return false; if (R.speed > 3.2) { toast('Stop first', TOUCH ? 'hold BRAKE' : PAD.on ? 'hold LT to brake' : 'hold S to brake'); toastT = 1.2; return true; }
   if (BIA.lane[q.i] < 0) { BIA.lane[q.i] = clamp(Math.round((R.p.z - q.z0 - 4) / 4), 0, 7); biPaint(q); BIA.heart = q.i ? 1 : 0.85; BIA.hz = clock; }
   else BIA.heart = Math.max(0.2, BIA.heart - 0.12 * (clock - BIA.hz));
   camMix(0.55); Object.assign(BIA, { on: true, st: 'go', t: 0, r: q.i, ax: 0, ay: 0.55, tx: 0, ty: 0.55, air: 1, hold: 0, puff: 0, kick: 0, cyc: 0, touch: 0 }); R.stop = 0; R.stopT = 0; R.stopHeld = false; R.edge = R.lean = R.scrub = R.tuck = 0; IN.pop = false; lookReset(); lockMouse(true); return true;
@@ -7375,7 +7386,7 @@ const gunFit = () => KL && ui === 'play' && !AUTO.on && !GSH.on && !wardOpen() &
 function gunOut(on, i) {
   GN.back = false;  if (!on && GN.on) magSave(); const bag = gunBag(); if (!bag.length) { if (KL && on) { toast('', 'you don\'t own a gun · look for the brown shacks out in the woods'); toastT = 3; } return; } if (on && !gunFit()) return;
   if (i !== undefined && gunHas(i)) GN.i = i; if (GN.i < 0 || !gunHas(GN.i)) GN.i = bag[bag.length - 1]; if (on === GN.on) return; GN.on = on; GN.trig = GN.ads = GN.rl = 0; GN.lock = null; sfx.play('sling', 0.35, on ? 1.15 : 0.95);
-  if (on) { GN.yaw = Math.atan2(CAM.view.x, CAM.view.z); GN.pitch = R.state === 'walk' ? -WK.cp : -0.12; GN.h = Math.atan2(R.v.x, R.v.z); lookReset(); if (WK.on) WK.cy = GN.yaw; lockMouse(true); if (!TOK.gunned) { TOK.gunned = 1; toast('', TOUCH ? 'drag to aim · SHOOT · AIM' : PAD.on ? `right stick aims · RT shoots · ${WK.on ? 'LT zooms in' : 'LT brakes'} · X reloads · ▼ puts it away` : 'mouse aims · click shoots · right click zooms in · R reloads · G puts it away'); toastT = 4.2; } }
+  if (on) { GN.yaw = Math.atan2(CAM.view.x, CAM.view.z); GN.pitch = R.state === 'walk' ? -WK.cp : -0.12; GN.h = Math.atan2(R.v.x, R.v.z); lookReset(); if (WK.on) WK.cy = GN.yaw; lockMouse(true); if (!TOK.gunned) { TOK.gunned = 1; toast('', TOUCH ? 'drag to aim, SHOOT too · RELOAD · NEXT gun' : PAD.on ? `right stick aims · RT shoots · ${WK.on ? 'LT zooms in' : 'LT brakes'} · X reloads · ▼ puts it away` : 'mouse aims · click shoots · right click zooms in · R reloads · G puts it away'); toastT = 4.2; } }
   else if (!WK.on) { LOOK.yaw = LOOK.ty = clamp(wrapPi(GN.yaw - Math.atan2(CAM.dir.x, CAM.dir.z)), -3, 3); LOOK.rest = 0.9; }
 }
 function gunSwap(d, to) { const bag = gunBag(); if (!bag.length || !GN.on) return; const i = to !== undefined ? to : bag[(bag.indexOf(GN.i) + d + bag.length) % bag.length]; if (i === undefined || i === GN.i || !gunHas(i)) return; GN.i = i; GN.out = Math.min(GN.out, 0.3); GN.rl = 0; GN.ads = TOUCH ? 0 : GN.ads; GN.cool = 0.1; sfx.play('sling', 0.3, 1.2); }
@@ -7755,8 +7766,8 @@ const HOW = {   // [what you want to do, the keys for it], a group at a time
     ['On a rail', [['Balance', 'A D'], ['Pop off', 'Space']]], ['Anywhere', [['Look around', 'Mouse'], ['Look ahead', 'Middle click'], ['Back to the top', 'hold R'], ['Pause', 'Esc']]], ['With a gun', [['Take it out, put it away', 'G'], ['Aim', 'Mouse'], ['Shoot', 'Click'], ['Zoom in, use the scope', 'Right click'], ['Reload', 'R'], ['Change gun', 'Scroll / 1 – 9']]], ['On foot', [['Skis off, skis on', 'F'], ['Walk', 'W A S D'], ['Run', 'Shift'], ['Order, sit, eat, talk', 'E'], ['Jump', 'Space']]], ['Biathlon', [['Rifle out, rifle away', 'E'], ['Aim', 'Mouse'], ['Shoot', 'Click / Space'], ['Hold your breath', 'Shift']]], ['Arrow keys work too', [['Carve, spin', '← →'], ['Crouch, tuck', '↓'], ['Push, layout', '↑'], ['Safety, tail', 'C Z']]]],
   pad: [['On the snow', [['Carve', 'LS'], ['Crouch for speed', 'RT'], ['Pop', 'A'], ['Push with your poles', 'LB'], ['Hockey stop', 'hold LT']]], ['In the air', [['Spin', 'LS ← →'], ['Front flip', 'LS ↑'], ['Back flip', 'LS ↓'], ['Tuck, flips faster', 'RT'], ['Layout, stretched out', 'LT']]], ['Grabs, hold in the air', [['Mute', 'X'], ['Japan', 'Y'], ['Safety', 'B'], ['Tail', 'RB']]],
     ['On a rail', [['Balance', 'LS'], ['Pop off', 'A']]], ['With a gun', [['Take it out, put it away', 'D-pad ▼'], ['Aim', 'RS'], ['Shoot', 'RT'], ['Zoom in, on foot', 'hold LT'], ['Reload', 'X'], ['Change gun', 'D-pad ◀ ▶'], ['Hockey stop', 'hold LT']]], ['On foot', [['Skis off, skis on', 'D-pad ▲'], ['Walk', 'LS'], ['Run', 'RT'], ['Order, sit, eat, talk', 'X'], ['Jump', 'A']]], ['Biathlon', [['Rifle out, rifle away', 'X'], ['Aim', 'LS'], ['Shoot', 'RT'], ['Hold your breath', 'LT']]], ['Anywhere', [['Look around', 'RS'], ['Look ahead', 'click RS'], ['Back to the top', 'View'], ['Pause', 'Menu']]]],
-  touch: [['On the snow', [['Carve', '◀ ▶'], ['Crouch for speed', '▼'], ['Pop', 'POP'], ['Push with your poles, when slow', 'PUSH'], ['Hockey stop', 'hold BACK']]], ['In the air', [['Spin', '◀ ▶'], ['Front flip', 'FRONT'], ['Back flip', 'BACK'], ['Tuck, flips faster', '▼'], ['Grab, tap again for the next one', 'hold GRAB']]], ['On a rail', [['Balance', '◀ ▶'], ['Pop off', 'POP']]],
-    ['With a gun', [['Take it out, put it away', 'GUN'], ['Aim', 'Drag'], ['Shoot', 'SHOOT'], ['Zoom in', 'AIM']]], ['On foot', [['Skis off, skis on', 'SKIS'], ['Walk', 'Stick'], ['Order, sit, eat, talk', 'USE'], ['Jump', 'JUMP']]], ['Biathlon', [['Rifle out', 'USE'], ['Aim', 'Drag'], ['Steady, let go to shoot', 'hold FIRE'], ['Rifle away', 'AWAY']]], ['Anywhere', [['Look around', 'Drag'], ['Pause', '❚❚']]]] };
+  touch: [['On the snow', [['Carve', 'Stick'], ['Crouch for speed', 'hold CROUCH'], ['Pop', 'POP'], ['Push with your poles, when slow', 'PUSH'], ['Hockey stop', 'hold BRAKE']]], ['In the air', [['Spin', 'Stick ◀ ▶'], ['Front flip, back flip', 'Stick ▲ ▼'], ['Tuck, flips faster', 'CROUCH'], ['Grab', 'hold MUTE / JAPAN / SAFETY / TAIL']]], ['On a rail', [['Balance', 'Stick'], ['Pop off', 'POP']]],
+    ['With a gun', [['Take it out, put it away', 'GUN'], ['Aim', 'Drag / SHOOT'], ['Shoot', 'SHOOT'], ['Zoom in', 'AIM'], ['Reload', 'RELOAD'], ['Change gun', 'NEXT']]], ['On foot', [['Skis off, skis on', 'SKIS'], ['Walk, further out to run', 'Stick'], ['Order, sit, eat, talk', 'USE'], ['Jump', 'JUMP']]], ['Biathlon', [['Rifle out', 'USE'], ['Aim', 'Drag'], ['Steady, let go to shoot', 'hold FIRE'], ['Rifle away', 'AWAY']]], ['Anywhere', [['Look around', 'Drag'], ['Pause', '❚❚']]]] };
 const TITLEKEYS = [['A D', 'carve, spin'], ['Shift', 'crouch for speed'], ['Space', 'pop'], ['W · S', 'front flip · back flip'], ['Mouse', 'look around, click to grab in the air'], ['F', 'skis off, skis on'], ['Esc', 'pause, and all the controls']], TITLEPAD = [['LS', 'carve, spin, flip'], ['RT', 'crouch for speed'], ['A', 'pop'], ['▲', 'skis off, skis on'], ['Menu', 'pause, and all the controls']];
 function showControls() {
   const key = t => t.split(' ').map(q => /^(hold|click|\/|·)$/.test(q) ? q : `<kbd>${q}</kbd>`).join(' ');
@@ -7772,7 +7783,7 @@ const MODES = {   // what each one is about, in one line
 };
 let ui = 'title', paused = false, toastT = 0;
 /* the pause menu: which row you're on, the page of controls, and how much of what you've bought you want to use */
-const pRows = () => [...document.querySelectorAll('#pMain .mi:not(.lock)')].filter(b => !TOUCH || b.dataset.sl !== 'mouse'), howOn = () => !$('pHow').classList.contains('hidden');
+const pRows = () => [...document.querySelectorAll('#pMain .mi:not(.lock)')].filter(b => (!TOUCH || b.dataset.sl !== 'mouse') && (b.dataset.act !== 'full' || TOUCH && !fsOn())), howOn = () => !$('pHow').classList.contains('hidden');
 function pauseAt(i) { const it = pRows(); PAD.sel = (i + it.length) % it.length; for (const b of document.querySelectorAll('#pMain .mi')) b.classList.toggle('on', b === it[PAD.sel]); it[PAD.sel].scrollIntoView({ block: 'nearest' }); }
 function pauseHow(on) { $('pMain').classList.toggle('hidden', on); $('pHow').classList.toggle('hidden', !on); $('pause').scrollTop = 0; }
 const slNow = k => k === 'fov' ? FOV.v : k === 'mouse' ? MS.v : sfx.vol[k] ?? lvNow(k), slBy = k => k === 'fov' ? 5 : k === 'mouse' ? 10 : k in sfx.vol ? 10 : 1;   // keys and controller go in steps of 5, the mouse goes anywhere
@@ -7795,7 +7806,7 @@ function setUI(s) {
   $('hint').classList.toggle('hidden', s !== 'play');
   $('touch').classList.toggle('on', s === 'play');
   $('dist').classList.toggle('hidden', s !== 'play' || SP || GS);
-  $('done').classList.toggle('hidden', s !== 'done'); document.body.classList.toggle('park', SP || GS); if (TOUCH && BI !== document.body.classList.contains('bia')) { document.body.classList.toggle('bia', BI); $('tFB').innerHTML = BI ? 'STOP' : '↺<small>BACK</small>'; } $('goal').textContent = MODES[MAPID][1]; $('dPts').querySelector('small').textContent = KL ? 'PTS' : 'M'; $('cash').classList.toggle('hidden', !(s === 'play' && KL || s === 'ward' || s === 'pause' && KL));
+  $('done').classList.toggle('hidden', s !== 'done'); document.body.classList.toggle('park', SP || GS); if (TOUCH) { document.body.classList.toggle('bia', BI); if (s !== 'play') thumbsOff(); } $('goal').textContent = MODES[MAPID][1]; $('dPts').querySelector('small').textContent = KL ? 'PTS' : 'M'; $('cash').classList.toggle('hidden', !(s === 'play' && KL || s === 'ward' || s === 'pause' && KL));
   $('speedo').classList.toggle('hidden', s !== 'play');
   $('map').classList.toggle('hidden', s !== 'play');
   WK.f = WK.b = WK.l = WK.r = WK.run = WK.jx = WK.jy = 0; if (s !== 'play') lockMouse(false); else if (BIA.on && BIA.st !== 'down' || GN.on || !PAD.on && !MP_BOT && !TK.on) lockMouse(true); GN.trig = GN.ads = GN.tTrig = 0; if (WK.on && s === 'play') WK.cp0.copy(camera.position);
@@ -7811,13 +7822,25 @@ let atWard = false;
 function wardSel(on) { atWard = on; $('wardB').classList.toggle('on', on); if (on) for (const b of document.querySelectorAll('.go')) b.classList.remove('on'); else choose(pickMap); }
 function menuMove(dx, dy) { const n = menuCols(), i = MAPS.indexOf(pickMap); if (atWard) { if (dy < 0) wardSel(false); return; } if (dy > 0 && i + n >= MAPS.length) return n > 1 && i < MAPS.length - 1 && i + n === MAPS.length ? choose(MAPS[MAPS.length - 1]) : wardSel(true); choose(nextMap(dx || dy * n)); }
 function choose(id) { pickMap = id; atWard = false; $('wardB').classList.remove('on'); for (const b of document.querySelectorAll('.go')) b.classList.toggle('on', b.dataset.map === id); }
+/* ---- phones: the whole screen, sideways. An iPhone only allows that from the Home Screen, so there we say how */
+const fsOn = () => HOMEAPP || !!(document.fullscreenElement || document.webkitFullscreenElement), FULLKEY = 'kickerline3d_told';
+function fullTold() { try { return !!localStorage.getItem(FULLKEY); } catch (e) { return true; } }
+function goFull(ask) {   // false: this browser can't
+  if (!TOUCH || fsOn()) return true; const d = document.documentElement, go = d.requestFullscreen || d.webkitRequestFullscreen; if (!go || !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) return false;
+  try { Promise.resolve(go.call(d, { navigationUI: 'hide' })).then(() => { const p = screen.orientation?.lock?.('landscape'); if (p) p.catch(() => {}); }, () => { if (ask && /iP(hone|od|ad)/.test(navigator.userAgent)) fullAsk(); }); } catch (e) { return false; } return true;
+}
+let fullThen = null;
+function fullAsk(then) {
+  fullThen = then || null; try { localStorage.setItem(FULLKEY, '1'); const o = {}; for (const k of Object.keys(localStorage)) if (k.startsWith('kickerline3d_')) o[k] = localStorage.getItem(k); history.replaceState(null, '', '#kl=' + btoa(encodeURIComponent(JSON.stringify(o)))); } catch (e) {}
+  $('fullC').classList.remove('hidden');
+}
+$('fullX').onclick = () => { $('fullC').classList.add('hidden'); try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} const f = fullThen; fullThen = null; if (f) f(); };
+$('fullB').onclick = () => { if (!goFull(true)) fullAsk(); };
+{ const f = () => document.body.classList.toggle('full', fsOn()); f(); for (const n of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(n, f); }
 function startRun() {
   if (moving) return;
   audioInit(); if (sfx.ctx && sfx.ctx.state === 'suspended') sfx.ctx.resume();
-  if (TOUCH) {   // phones: go full screen and sideways where the browser allows it
-    const d = document.documentElement;
-    if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen().then(() => screen.orientation?.lock?.('landscape')).catch(() => {});
-  }
+  if (TOUCH && !goFull() && !fullTold()) return fullAsk(startRun);
   if (pickMap === MAPID) return dropIn();
   moving = true; $('fade').style.opacity = 1;   // off to the other mountain, behind a white-out
   setTimeout(() => { try { setWorld(pickMap); dropIn(); updateChunks(R.p.x, R.p.z, 1200, false); updateDecor(R.p.z, true); } finally { moving = false; last = performance.now(); $('fade').style.opacity = 0; } }, 620);
@@ -7835,7 +7858,7 @@ function topLodge() {
 }
 function whiteOut(fn, ms = 420) { if (moving) return; moving = true; $('fade').style.opacity = 1; const id = MAPID; setTimeout(() => { try { if (ui !== 'title' || fn.any) if (MAPID === id) { fn(); updateChunks(R.p.x, R.p.z, 900, false); updateDecor(R.p.z, true); } } finally { moving = false; last = performance.now(); $('fade').style.opacity = 0; } }, ms); }
 function headOut() { whiteOut(() => { spawnAt(-34, 0); CAM.snap = true; setUI('play'); dropToast(); }); }   // you've seen the stairs before
-function dropToast() { toast('Drop in', TOUCH ? '◀ ▶ carve · ▼ crouch · POP at the lip' : PAD.on ? 'left stick carve · RT crouch · A pop' : 'A D carve · Shift crouch · Space pop'); toastT = 3.4; }
+function dropToast() { toast('Drop in', TOUCH ? 'stick carves · CROUCH · POP at the lip' : PAD.on ? 'left stick carve · RT crouch · A pop' : 'A D carve · Shift crouch · Space pop'); toastT = 3.4; }
 function kitUp() {   // behind the curtain, and out again dressed for it
   const h = _LH; if (!h || moving) return; WK.f = WK.b = WK.l = WK.r = WK.jx = WK.jy = 0; WK.v.set(0, 0, 0); sfx.play('till', 0.35); whiteOut(() => {
     if (!WK.on) return; WK.bare = false; TOK.kit = 1; TOK.seen = TOK.walked = 2; tokSave(); dressSkier(skier, OUTFIT); WK.parked = h; WK.rack = 1; WK.skis = 0; const [x, z] = hutXZ(h, 8.35, -4.62); R.p.x = x; R.p.z = z; R.prevP.copy(R.p); const c = NPC.list.find(n => n.kind === 'clerk'); if (c) { c.i = 0; c.lx = 8.95; c.lz = -6.5; c.wait = 60; c.face = 0; } WK.yaw = faceOf(h) + 2.84; WK.aim2 = ''; WK.mode = 'brief'; WK.t = 0; WK.line = 0; camCut(); WK.blend = 1; briefShow();
@@ -7859,12 +7882,12 @@ function dropIn() {
   spawnAt(topZ(), 0); CAM.snap = true; setUI('play');
   if (ALT) {   // the goal first, then how
     toast(MODES[MAPID][0], MODES[MAPID][1].replace(/\.$/, '').replace('. ', ' · ')); toastT = 3.2;
-    const how = SP ? TOUCH ? 'ride up a ramp onto a rail · ◀ ▶ balance · POP off' : PAD.on ? 'ride up a ramp onto a rail · left stick balance · A pop off' : 'ride up a ramp onto a rail · A D balance · Space pop off'
-      : BI ? TOUCH ? '◀ ▶ carve · ▼ tuck · hold STOP at the range' : `${PAD.on ? 'RT' : 'Shift'} tuck · hold ${PAD.on ? 'LT' : 'S'} to stop at the range` : GS ? TOUCH ? 'pass between the two flags of each gate · ▼ tuck on the flats' : `pass between the two flags of each gate · ${PAD.on ? 'RT' : 'Shift'} tuck on the flats` : KL ? 'the signs show the way · pick a trail at every split' : 'follow the stakes · pick a line', id = MAPID, n = ++hinted;
+    const how = SP ? TOUCH ? 'ride up a ramp onto a rail · stick balances · POP off' : PAD.on ? 'ride up a ramp onto a rail · left stick balance · A pop off' : 'ride up a ramp onto a rail · A D balance · Space pop off'
+      : BI ? TOUCH ? 'stick carves · CROUCH · hold BRAKE at the range' : `${PAD.on ? 'RT' : 'Shift'} tuck · hold ${PAD.on ? 'LT' : 'S'} to stop at the range` : GS ? TOUCH ? 'pass between the two flags of each gate · CROUCH on the flats' : `pass between the two flags of each gate · ${PAD.on ? 'RT' : 'Shift'} tuck on the flats` : KL ? 'the signs show the way · pick a trail at every split' : 'follow the stakes · pick a line', id = MAPID, n = ++hinted;
     setTimeout(() => { if (hinted === n && MAPID === id && ui === 'play' && toastT <= 0.4 && !(GS && RC.gate)) { toast('', how); toastT = 3; } }, 3000); return;
   }
   const a = 'Drop in';
-  if (TOUCH) toast(a, '◀ ▶ carve · ▼ crouch · POP at the lip');
+  if (TOUCH) toast(a, 'stick carves · CROUCH · POP at the lip');
   else {
     toast(a, PAD.on ? 'left stick carve · RT crouch · A pop' : 'A D carve · Shift crouch · Space pop');
     if (PAD.on) setTimeout(() => { if (PAD.on && sfx.on && sfx.ctx?.state === 'suspended') toast('No sound yet', 'click the screen once to turn it on'); }, 2600);
@@ -7880,12 +7903,13 @@ function applyGfx() {
   if (px) { QUAL.px = px; renderer.setPixelRatio(px); }
   const vz = { Low: 7, Medium: 10, High: 14 }[QUAL.mode]; if (vz) { QUAL.viewZ = vz; QUAL.viewX = vz > 10 ? 8 : 5; QUAL.fx = { Low: 0, Medium: 1, High: 2 }[QUAL.mode]; }
 }
-for (const b of document.querySelectorAll('.mi,#pHow button')) b.onclick = e => act(b.dataset.act, +e.target.dataset?.d || 0); fpShow();
+for (const b of document.querySelectorAll('.mi[data-act],#pHow button')) b.onclick = e => act(b.dataset.act, +e.target.dataset?.d || 0); fpShow();
 const SIDEWAYS = { view: 1, gfx: 1 };   // rows that left and right change as well
 function act(a, d = 0) {
   if (a === 'restart' && WL.n > 0) { if (ui !== 'play') setUI('play'); toast('', 'not with ski patrol on your tail'); toastT = 2.4; return; }
   if ((a === 'restart' || a === 'menu') && !sure()) { pauseWarn(a); return; } pauseWarn('');
-  if (a === 'resume') setUI('play');
+  if (a === 'full') { if (!goFull(true)) fullAsk(); return; }
+  if (a === 'resume') { goFull(); setUI('play'); }
   else if (a === 'view') fpSet(d ? d < 0 : !FP.on);
   else if (a === 'restart') toTop();
   else if (a === 'gfx') { const i = (gfxModes.indexOf(QUAL.mode === 'auto' ? 'Auto' : QUAL.mode) + (d || 1) + 4) % 4; QUAL.mode = i ? gfxModes[i] : 'auto'; applyGfx(); }
@@ -7990,6 +8014,7 @@ function wardPad(g, ax, hit, dn, dt) {
       if (d && (d !== WD.nav || (WD.navT -= dt) <= 0)) { WD.navT = d !== WD.nav ? 0.42 : 0.13; wMove(dx, dy); } WD.nav = d; const rx = ax(2), ry = ax(3), rz = (g.buttons[7]?.value || 0) - (g.buttons[6]?.value || 0); if (rx || ry) wTurn(-rx * 3 * dt, ry * 1.6 * dt); if (Math.abs(rz) > 0.1) wZoom(rz * 1.5 * dt); if (hit(2)) wFlip();
       if (hit(4)) wTab(WD.tab - 1); else if (hit(5)) wTab(WD.tab + 1); else if (hit(0) && WD.trial) wBuy(); else if (hit(1) || hit(9)) closeWard();
     }
+const THB = { id: null, ox: 0, oy: 0, x: 0, y: 0, run: 0, up: null, b: {}, off: [] };   // two thumbs on a phone
 function pollPad(dt) {
   if (!navigator.getGamepads) return;
   const all = [...navigator.getGamepads()].filter(g => g && g.connected && g.mapping === 'standard');
@@ -8053,7 +8078,7 @@ addEventListener('gamepaddisconnected', e => {
   const using = PAD.on; padZero(); PAD.idx = -1; PAD.was = []; padMode(false);
   if (using && ui === 'play' && !AUTO.on) setUI('pause');
 });
-for (const t of ['keydown', 'pointerdown']) addEventListener(t, () => { padMode(false); if (sfx.ctx && sfx.ctx.state === 'suspended') sfx.ctx.resume(); }, true);   // browsers only allow sound after a key or a click: a controller doesn't count
+for (const t of ['keydown', 'pointerdown', 'touchend']) addEventListener(t, () => { padMode(false); if (sfx.ctx && sfx.ctx.state === 'suspended') sfx.ctx.resume(); }, true);   // browsers only allow sound after a key or a click: a controller doesn't count
 /* ============================================================== on foot. Kick the skis off, put them on your shoulder and walk:
    you go where the camera's looking, he turns to face the way he's going, and whatever you could do here is offered as you get to it. */
 const WK = { on: false, mode: '', t: 0, v: new V3(), vy: 0, up: false, yaw: 0, turn: 0, cy: 0, cp: 0.12, dist: 2.9, rest: 9, want: 0, f: 0, b: 0, l: 0, r: 0, run: 0, jx: 0, jy: 0, jump: false, gait: 0, foot: 0, h: null, inside: false, snow: true, parked: null, seat: null, near: null, act: 0, actT: 0, idle: 0, blend: 1, cp0: new V3(), cq0: new THREE.Quaternion(), eye: new V3(), q: new V3(), lock: 0, tray: 0, skis: 1 };
@@ -8983,8 +9008,8 @@ $('gsClose').onclick = () => gshShow(false); $('gsRows').onclick = e => { const 
 /* prompts: one line, only when there's something to do */
 let useKey = null; function promptHud() {
   document.body.classList.toggle('mgon', !!MG.on || MG.hideT > 0);
-  let s = ''; const bq = BI && ui === 'play' && !BIA.on ? biaHere() : null; if (bq) s = R.speed < 3.2 ? TOUCH ? BIA.left[bq.i] < 5 ? `${BIA.left[bq.i]} shots left` : 'Take out your rifle' : `<span><kbd>${PAD.on ? 'X' : 'E'}</kbd> Take out your rifle</span><span><kbd>${PAD.on ? 'RT' : 'Shift'}</kbd> Ski on</span>` : TOUCH ? 'Hold STOP to shoot here' : `<span><kbd>${PAD.on ? 'LT' : 'S'}</kbd> Stop here to shoot</span>`; else if (ui === 'play' && !AUTO.on && WK.on && WK.mode !== 'shop' && WK.mode !== 'gear' && WK.mode !== 'brief' && WK.mode !== 'sip') { const k = (a, b) => TOUCH ? '' : `<kbd>${PAD.on ? b : a}</kbd> `, o = []; if (WK.near) o.push((WK.near.k === 'no' ? '' : k('E', 'X')) + WK.near.say); if (WK.mode === 'sit' && WK.near && WK.near.k !== 'stand') o.push(k('Space', 'A') + 'Stand up'); if (WK.mode === 'foot' && WK.snow && (!WK.parked || WK.near?.k === 'unpark') && !WK.up) o.push(k('F', '▲') + 'Skis on'); if (WK.mode === 'foot' && WK.inside && WK.parked && !WK.first && WK.h?.top) o.push(k('F', '▲') + 'Straight to the slope'); s = TOUCH ? WK.near ? WK.near.say : '' : o.map(q => `<span>${q}</span>`).join(''); }
-  if (!s && GSH.near && !GSH.on && ui === 'play' && !AUTO.on) s = TOUCH ? R.speed < 6 ? 'Gun shop' : 'Gun shop · hold BACK to stop' : R.speed < 6 ? `<span><kbd>${PAD.on ? 'X' : 'E'}</kbd> Look at the guns</span>` : `<span><kbd>${PAD.on ? 'LT' : 'S'}</kbd> Stop at the gun shop</span>`; { const slow = TOUCH && ui === 'play' && R.state === 'ride' && R.speed < 5; if (document.body.classList.contains('slow') !== slow) document.body.classList.toggle('slow', slow); }
+  let s = ''; const bq = BI && ui === 'play' && !BIA.on ? biaHere() : null; if (bq) s = R.speed < 3.2 ? TOUCH ? BIA.left[bq.i] < 5 ? `${BIA.left[bq.i]} shots left` : 'Take out your rifle' : `<span><kbd>${PAD.on ? 'X' : 'E'}</kbd> Take out your rifle</span><span><kbd>${PAD.on ? 'RT' : 'Shift'}</kbd> Ski on</span>` : TOUCH ? 'Hold BRAKE to shoot here' : `<span><kbd>${PAD.on ? 'LT' : 'S'}</kbd> Stop here to shoot</span>`; else if (ui === 'play' && !AUTO.on && WK.on && WK.mode !== 'shop' && WK.mode !== 'gear' && WK.mode !== 'brief' && WK.mode !== 'sip') { const k = (a, b) => TOUCH ? '' : `<kbd>${PAD.on ? b : a}</kbd> `, o = []; if (WK.near) o.push((WK.near.k === 'no' ? '' : k('E', 'X')) + WK.near.say); if (WK.mode === 'sit' && WK.near && WK.near.k !== 'stand') o.push(k('Space', 'A') + 'Stand up'); if (WK.mode === 'foot' && WK.snow && (!WK.parked || WK.near?.k === 'unpark') && !WK.up) o.push(k('F', '▲') + 'Skis on'); if (WK.mode === 'foot' && WK.inside && WK.parked && !WK.first && WK.h?.top) o.push(k('F', '▲') + 'Straight to the slope'); s = TOUCH ? WK.near ? WK.near.say : '' : o.map(q => `<span>${q}</span>`).join(''); }
+  if (!s && GSH.near && !GSH.on && ui === 'play' && !AUTO.on) s = TOUCH ? R.speed < 6 ? 'Gun shop' : 'Gun shop · hold BRAKE to stop' : R.speed < 6 ? `<span><kbd>${PAD.on ? 'X' : 'E'}</kbd> Look at the guns</span>` : `<span><kbd>${PAD.on ? 'LT' : 'S'}</kbd> Stop at the gun shop</span>`; { const slow = TOUCH && ui === 'play' && R.state === 'ride' && R.speed < 5; if (document.body.classList.contains('slow') !== slow) document.body.classList.toggle('slow', slow); }
   if (s !== useKey) { useKey = s; document.body.classList.toggle('atshop', !!GSH.near && !!s); $('use').innerHTML = s; $('use').style.opacity = s ? 1 : 0; if (TOUCH) { $('tUse').style.display = s && !(bq && s.startsWith('Stop')) ? 'flex' : 'none'; $('tUse').textContent = bq ? 'RIFLE' : 'USE'; } }
 }
 /* left hand: A D carve and spin, W S flip (and on the snow push and stop), Shift crouches, Space pops, Q E grab. Right hand: look, and two more grabs.
@@ -9008,24 +9033,54 @@ addEventListener('keydown', e => {
   const m = KEYMAP[k]; if (!m) return;
   e.preventDefault(); if (!e.repeat) { tapGrab(m); if (m === 'left' || m === 'right') KS.last = m === 'left' ? 1 : -1; } KS.down[k] = 1; IN[m] = 1;
 });
-// Touch controls: hold ◀ ▶ to carve/spin, ▼ crouch (back-flip tuck in the air), POP at the lip, ⟳ ⟲ flips, GRAB in the air.
+/* Phones get a controller: the left thumb is the left stick, the right thumb has the buttons where a controller has them. All of it goes in through
+   PAD, so it rides exactly like one. Put your thumb down anywhere on the left and that's the middle; push past the rim and the stick comes along, so
+   turning back the other way is always right there. A thumb can roll from one button on to the next, from CROUCH up to POP, without letting go. */
+function touchPad() {
+  if (!TOUCH || PAD.on || ui !== 'play' || AUTO.on) return;
+  const B = THB.b, x = THB.x, y = THB.y, up = R.state === 'air'; if (up !== THB.up) { THB.up = up; document.body.classList.toggle('up', up); for (const b of document.querySelectorAll('#touch .gr')) b.classList.toggle('lk', !UP.grab[b.dataset.k]); }
+  PAD.steer = PAD.tuck = PAD.brake = PAD.flip = PAD.push = 0; PAD.grab = null; if (WK.on) { WK.jx = x; WK.jy = y; WK.run = THB.run; return; } if (BIA.on || GSH.on) return;
+  const dz = (a, d) => Math.abs(a) < d ? 0 : (Math.abs(a) - d) / (1 - d) * Math.sign(a), sx = dz(x, 0.07), ay = Math.abs(y);
+  PAD.steer = -Math.sign(sx) * Math.pow(Math.abs(sx), 1.4);   // small moves are small corrections
+  PAD.flip = ay < 0.55 || ay < 0.7 * Math.abs(x) ? 0 : -Math.sign(y) * lerp(0.55, 1, clamp((ay - 0.55) / 0.35, 0, 1));   // a thumb swings in an arc: mostly sideways is a carve or a spin, never a flip
+  PAD.tuck = B.down && !GN.on ? 1 : 0; PAD.brake = B.brake ? 1 : 0; PAD.push = B.push ? 1 : 0; if (!GN.on) for (const k of ['mute', 'japan', 'safety', 'tail']) if (B[k]) PAD.grab = k;
+}
+function thumbsOff() { THB.off.forEach(f => f()); }
 if (TOUCH) {
   document.body.classList.add('touch');
-  for (const b of document.querySelectorAll('#touch .tb')) {
-    const k = b.dataset.k, ids = new Set();
-    const up = e => { ids.delete(e.pointerId); if (ids.size) return; b.classList.remove('dn'); if (k === 'shoot') GN.tTrig = 0; if (k === 'fire' && BIA.touch) { if (e.type === 'pointerup') biaFire(); BIA.touch = 0; } if (b.gk) { IN[b.gk] = 0; b.gk = null; } if (k in IN && k !== 'pop') IN[k] = 0; };
-    b.addEventListener('pointerdown', e => {
-      e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {} ids.add(e.pointerId); b.classList.add('dn');
-      if (k === 'pause') { setUI(ui === 'pause' ? 'play' : 'pause'); return; }
-      if (ui !== 'play') return;
-      if (k === 'gun') { gunOut(!GN.on); return; } if (k === 'shoot') { GN.tTrig = 1; return; } if (k === 'ads') { GN.tAds = GN.tAds ? 0 : 1; b.classList.toggle('lit', !!GN.tAds); return; } if (k === 'use' && GSH.near && !(WK.on && WK.near)) { gshShow(true); return; }
-      if (k === 'fire') { BIA.touch = 1; return; } if (k === 'away') { biaUse(); return; } if (BI && k === 'use') { biaUse(); return; } if (k === 'skis') skisKey(); else if (k === 'use') useIt(); else if (k === 'jump') { if (WK.mode === 'sit') standUp(); else WK.jump = true; } else if (k === 'pop') IN.pop = true; else if (k === 'gMute') { const G = ['mute', 'japan', 'safety', 'tail'].filter(q => UP.grab[q]); if (!G.length) { needFood('grabs are locked', 'mute'); } else { const q = G[(R.gi = (R.gi ?? -1) + 1) % G.length], n = Object.keys(GRABKEY).find(z => GRABKEY[z] === q); b.gk = n; IN[n] = 1; tapGrab(n); } } else { IN[k] = 1; tapGrab(k); }
-      navigator.vibrate?.(8);
-    });
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(ev, up);
-  }
-  document.addEventListener('contextmenu', e => e.preventDefault());
-  document.addEventListener('gesturestart', e => e.preventDefault());
+  const lay = $('touch'), zone = $('tZone'), ring = $('tStick'), knob = ring.firstElementChild, RAD = 50, F = new Map(), B = THB.b;
+  const stickAt = () => { knob.style.transform = `translate(${THB.x * 36}px,${THB.y * 36}px)`; };
+  const stickOff = () => { THB.id = null; THB.x = THB.y = THB.run = 0; WK.jx = WK.jy = WK.run = 0; ring.classList.remove('on'); ring.style.left = ring.style.top = ''; stickAt(); };
+  zone.addEventListener('pointerdown', e => { if (THB.id !== null || ui !== 'play') return; e.preventDefault(); try { zone.setPointerCapture(e.pointerId); } catch (q) {} THB.id = e.pointerId; THB.ox = e.clientX; THB.oy = e.clientY; THB.x = THB.y = THB.run = 0; ring.style.left = THB.ox + 'px'; ring.style.top = THB.oy + 'px'; ring.classList.add('on'); stickAt(); });
+  const press = (b, first) => {
+    const k = b.dataset.k; B[k] = (B[k] || 0) + 1; b.classList.add('dn');
+    if (k === 'pop') IN.pop = true; else if (k in UP.grab || ['mute', 'japan', 'safety', 'tail'].includes(k)) { if (UP.grab[k]) tapGrab(k); else if (R.state === 'air') needFood(`the ${k} grab is locked`, k); } else if (!first) return;
+    else if (k === 'gun') gunOut(!GN.on); else if (k === 'shoot') GN.tTrig = 1; else if (k === 'ads') { GN.tAds = GN.tAds ? 0 : 1; b.classList.toggle('lit', !!GN.tAds); } else if (k === 'reload') gunReload(); else if (k === 'next') gunSwap(1);
+    else if (k === 'use') { if (GSH.near && !(WK.on && WK.near)) gshShow(true); else if (BI) biaUse(); else useIt(); } else if (k === 'fire') BIA.touch = 1; else if (k === 'away') biaUse(); else if (k === 'skis') skisKey(); else if (k === 'jump') { if (WK.mode === 'sit') standUp(); else WK.jump = true; }
+    navigator.vibrate?.(8);
+  };
+  const let_ = (b, shot) => { const k = b.dataset.k; B[k] = Math.max(0, (B[k] || 0) - 1); if (B[k]) return; b.classList.remove('dn'); if (k === 'shoot') GN.tTrig = 0; if (k === 'fire' && BIA.touch) { if (shot) biaFire(); BIA.touch = 0; } };
+  THB.off.push(stickOff, () => { for (const f of F.values()) let_(f.b, false); F.clear(); });
+  lay.addEventListener('pointerdown', e => {
+    const b = e.target.closest('.tb'); if (!b) return; e.preventDefault(); if (b.dataset.k === 'pause') { setUI(ui === 'pause' ? 'play' : 'pause'); return; } if (ui !== 'play') return;
+    try { b.setPointerCapture(e.pointerId); } catch (q) {} F.set(e.pointerId, { b, x: e.clientX, y: e.clientY }); press(b, true);
+  });
+  addEventListener('pointermove', e => {
+    if (e.pointerId === THB.id) {
+      let dx = e.clientX - THB.ox, dy = e.clientY - THB.oy; const d = Math.hypot(dx, dy), far = RAD * 1.4;
+      if (d > far) { const k = 1 - far / d; THB.ox += dx * k; THB.oy += dy * k; dx -= dx * k; dy -= dy * k; ring.style.left = THB.ox + 'px'; ring.style.top = THB.oy + 'px'; }
+      const m = d > RAD ? 1 / Math.min(d, far) : 1 / RAD; THB.x = dx * m; THB.y = dy * m; THB.run = d > RAD * 1.3 ? 1 : 0; stickAt(); return;
+    }
+    const f = F.get(e.pointerId); if (!f) return; const k = f.b.dataset.k;
+    if (k === 'shoot') { const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; if (WK.on) walkTurn(dx * 0.0062, dy * 0.005); else gunMouse(dx, dy, 0.0044); }   // aim with the thumb that's shooting
+    else if ('r' in f.b.dataset) { const t = document.elementFromPoint(e.clientX, e.clientY)?.closest('#touch .tb[data-r]'); if (t && t !== f.b) { let_(f.b, false); f.b = t; press(t, false); } }
+  });
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === THB.id) stickOff(); const f = F.get(e.pointerId); if (f) { F.delete(e.pointerId); let_(f.b, n === 'pointerup'); } });
+  // Two quick taps zoom the page in on an iPhone, whatever the page says it wants. Taps on the game never get as far as the browser
+  for (const el of [renderer.domElement, lay]) for (const n of ['touchstart', 'touchmove', 'touchend']) el.addEventListener(n, e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  let tapT = 0; document.addEventListener('touchend', e => { const t = performance.now(), q = t - tapT < 350; tapT = t; if (q && e.cancelable && !e.target.closest?.('button,label,input,a,#ward,#talk,#say')) e.preventDefault(); }, { passive: false });
+  for (const n of ['contextmenu', 'gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(n, e => e.preventDefault());
+  addEventListener('orientationchange', () => { thumbsOff(); setTimeout(() => dispatchEvent(new Event('resize')), 350); }); addEventListener('resize', () => scrollTo(0, 0));
 }
 addEventListener('keyup', e => {
   const k = (e.key || '').toLowerCase(); if (k === 'shift') BIA.hold = 0; if (k === ' ') IN.lay = 0; if (k === 'r' && KS.top) { KS.top = 0; if (ui === 'play') { toast('', 'hold R to go back to the top'); toastT = 1.4; } } delete KS.down[k]; if (FOOTKEY[k]) WK[FOOTKEY[k]] = 0; const m = KEYMAP[k]; if (!m) return;
@@ -9037,12 +9092,12 @@ addEventListener('keyup', e => {
   addEventListener('pointermove', e => { if (!BIA.on || ui !== 'play') return; if (id !== null) { if (e.pointerId === id) { biaMove(e.clientX - lx, e.clientY - ly, 0.85); lx = e.clientX; ly = e.clientY; } } else if (e.pointerType !== 'touch') biaMove(mouseBy(e.movementX), mouseBy(e.movementY)); });
   for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === id) id = null; if (e.button === 2) BIA.hold = 0; }); el.addEventListener('contextmenu', e => { if (BIA.on) e.preventDefault(); });
 }
-{   // on foot: click to take hold of the mouse, or drag; a finger on the left half is the stick, on the right it looks around
-  const el = renderer.domElement, T = { st: null, lk: null, x: 0, y: 0, lx: 0, ly: 0 };
-  el.addEventListener('pointerdown', e => { if (!WK.on || ui !== 'play' || e.button > 0) return; try { el.setPointerCapture(e.pointerId); } catch (q) {} if (TOUCH && e.clientX < innerWidth * 0.42 && T.st === null) { T.st = e.pointerId; T.x = e.clientX; T.y = e.clientY; const k = $('tStick'); k.style.left = T.x + 'px'; k.style.top = T.y + 'px'; k.style.opacity = 1; } else if (T.lk === null) { T.lk = e.pointerId; T.lx = e.clientX; T.ly = e.clientY; if (WK.mode !== 'shop') lockMouse(true); } });
+{   // on foot: click to take hold of the mouse, or drag. On a phone the left thumb has the stick and a finger anywhere else looks around
+  const el = renderer.domElement, T = { lk: null, lx: 0, ly: 0 };
+  el.addEventListener('pointerdown', e => { if (!WK.on || ui !== 'play' || e.button > 0) return; try { el.setPointerCapture(e.pointerId); } catch (q) {} if (T.lk === null) { T.lk = e.pointerId; T.lx = e.clientX; T.ly = e.clientY; if (WK.mode !== 'shop') lockMouse(true); } });
   addEventListener('pointermove', e => { if (!WK.on || ui !== 'play') return; if (document.pointerLockElement === el) { walkTurn(mouseBy(e.movementX) * 0.0024, mouseBy(e.movementY) * 0.0020); return; }
-    if (e.pointerId === T.st) { const dx = e.clientX - T.x, dy = e.clientY - T.y, d = Math.hypot(dx, dy), m = Math.min(1, d / 52), k = d ? m / d : 0; WK.jx = dx * k; WK.jy = dy * k; WK.run = d > 74 ? 1 : 0; $('tStick').firstElementChild.style.transform = `translate(${dx * k * 38}px,${dy * k * 38}px)`; } else if (e.pointerId === T.lk) { const s = TOUCH ? 0.0062 : 0.0046; walkTurn((e.clientX - T.lx) * s, (e.clientY - T.ly) * s * 0.8); T.lx = e.clientX; T.ly = e.clientY; } });
-  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === T.st) { T.st = null; WK.jx = WK.jy = WK.run = 0; $('tStick').style.opacity = 0; $('tStick').firstElementChild.style.transform = ''; } if (e.pointerId === T.lk) T.lk = null; });
+    if (e.pointerId === T.lk) { const s = TOUCH ? 0.0062 : 0.0046; walkTurn((e.clientX - T.lx) * s, (e.clientY - T.ly) * s * 0.8); T.lx = e.clientX; T.ly = e.clientY; } });
+  for (const n of ['pointerup', 'pointercancel']) addEventListener(n, e => { if (e.pointerId === T.lk) T.lk = null; });
 }
 addEventListener('blur', () => { KS.down = {}; KS.top = 0; BIA.hold = BIA.touch = 0; for (const k in IN) if (typeof IN[k] === 'number') IN[k] = 0; if (ui === 'play') setUI('pause'); });
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
@@ -9251,7 +9306,7 @@ function measureCom() {
 let clock = 0, acc = 0, last = performance.now(), fpsAcc = 0, fpsN = 0, qCool = 0;
 function frame(now) {
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now;
-  pollPad(dt);
+  pollPad(dt); touchPad();
   if (!paused) {
     acc += dt;
     while (acc >= STEP) { clock += STEP; if (ui !== 'ward') { if (AUTO.on) autopilot(); stepRider(STEP); } acc -= STEP; }
