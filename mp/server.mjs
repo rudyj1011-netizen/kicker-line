@@ -56,6 +56,7 @@ const server = http.createServer((req, res) => {
 
 const clients = new Map();   // socket -> {id}
 let nextId = 1;
+const uptime = () => Math.round(performance.now() * 10) / 10;   // the lifts run on this clock, so everybody's chairs are in the same place
 function frame(text) {   // server -> client text frame (unmasked)
   const data = Buffer.from(text), n = data.length;
   const head = n < 126 ? Buffer.from([0x81, n]) : n < 65536 ? Buffer.from([0x81, 126, n >> 8, n & 255]) : null;
@@ -68,9 +69,9 @@ server.on('upgrade', (req, socket) => {
   const accept = crypto.createHash('sha1').update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
   socket.setNoDelay(true);
-  const me = { id: nextId++, seen: Date.now() };
+  const used = new Set([...clients.values()].map(c => c.slot)), slot = [0, 1, 2, 3].find(i => !used.has(i)) ?? 0, me = { id: nextId++, seen: Date.now(), slot };   // slot: which track colour is theirs
   clients.set(socket, me);
-  socket.write(frame(JSON.stringify({ t: 'hello', id: me.id })));
+  socket.write(frame(JSON.stringify({ t: 'hello', id: me.id, c: me.slot, now: uptime() })));
   console.log(`player ${me.id} joined (${clients.size} online)`);
   let buf = Buffer.alloc(0);
   socket.on('data', chunk => {
@@ -87,7 +88,7 @@ server.on('upgrade', (req, socket) => {
       if (op === 8) { bye(); return socket.destroy(); }
       if (op === 9) { socket.write(Buffer.from([0x8a, 0])); continue; }   // ping -> pong
       if (op !== 1 || len > 8000) continue;
-      try { const m = JSON.parse(data.toString()); m.id = me.id; broadcast(socket, JSON.stringify(m)); } catch { /* ignore junk */ }
+      try { const m = JSON.parse(data.toString()); if (m.t === 'p') { socket.write(frame(JSON.stringify({ t: 'p', c: +m.c || 0, now: uptime() }))); continue; } m.id = me.id; m.cs = me.slot; broadcast(socket, JSON.stringify(m)); } catch { /* ignore junk */ }
     }
   });
   const bye = () => { if (!clients.delete(socket)) return; broadcast(null, JSON.stringify({ t: 'bye', id: me.id })); console.log(`player ${me.id} left (${clients.size} online)`); };

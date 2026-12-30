@@ -86,7 +86,7 @@ On skis with a controller, LT always brakes, gun or no gun, and shots go close t
 
 **Sound.** All generated in code, and kept soft. On the slopes it's only snow, rails and a slight breeze: crisp edges in a turn, a quiet glide, a grind on rails and boxes, and a poof when you land, short on groomed snow and deep in powder (plus the rifle in Biathlon). The breeze carries on through the air. Music plays in the lodges, with its own on/off in the pause menu.
 
-**Chairlifts** are short, with a station at each end. A few cross a trail right through the gap of a big jump: clear the cable for a bonus.
+**Chairlifts** are short, with a station at each end. A few cross a trail right through the gap of a big jump: clear the cable for a bonus. Chairlifts and gondolas can be ridden, alone or on the same chair as friends.
 
 The **Wardrobe** on the main menu changes your outfit: ready-made looks, jacket and pants cut, fit and design, colours, helmet or beanie, goggles, gloves, boots, poles and skis, including four ski lengths (long, regular, short, tiny trick skis) and four shapes (twin tip, racing, pointy, blunt). Skis change the look only, not the ride. Drag, or use the right stick, to look all the way round; scroll, pinch or the triggers zoom in. It is saved in the browser, and friends on the multiplayer server see it.
 
